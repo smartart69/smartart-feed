@@ -1,0 +1,35 @@
+name: Update SmartART Market Data
+
+on:
+  schedule:
+    # รันอัตโนมัติทุกวันจันทร์-ศุกร์ เวลา 19:30 น. ตามเวลาไทย (12:30 UTC)
+    - cron: '30 12 * * 1-5'
+  workflow_dispatch: # เพิ่มปุ่มให้กดรันเองได้ทุกเมื่อ
+
+permissions:
+  contents: write # อนุญาตให้ระบบบันทึกไฟล์ latest_data.txt ลงใน repo ได้
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run fetch_data.py
+        run: python fetch_data.py
+
+      - name: Commit and push updated data
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add latest_data.txt
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update latest_data.txt" && git push)
