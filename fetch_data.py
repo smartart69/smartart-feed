@@ -2,12 +2,20 @@ import datetime
 import json
 import math
 import os
+import time
 import requests
 import pandas as pd
 import yfinance as yf
 
 HISTORY_FILE = "oi_history.json"
+HISTORY_VERSION = 2
 RISK_FREE_RATE = 0.045
+N_EXPIRIES = 4  # จำนวน expiry แรกที่ใช้คำนวณ GEX / เก็บ snapshot OI
+
+NEWS_URLS = [
+    "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+    "https://nfs.faireconomy.media/ff_calendar_nextweek.json",  # อาจยังไม่ publish ช่วงต้นสัปดาห์
+]
 
 MACRO_TICKERS = {
     "DXY (US Dollar Index)": {"ticker": "DX-Y.NYB", "unit": ""},
@@ -71,29 +79,117 @@ ASSETS = {
 }
 
 
-def load_oi_history(today_str):
+# ----------------------------------------------------------------------------
+# OI HISTORY (v2)
+# โครงสร้าง: {"version": 2, "data": {SYMBOL: {EXPIRY: {"current": snap, "previous": snap|None}}}}
+# snapshot จะ "roll" (current -> previous) ก็ต่อเมื่อ OI ที่ provider ส่งมาเปลี่ยนจริง
+# ไม่ผูกกับวันที่ปฏิทิน จึงไม่เพี้ยนเมื่อ yfinance ยังไม่อัปเดต OI หรือรันหลายรอบต่อวัน
+# และเก็บแยกตาม expiry จึงไม่รีเซ็ต baseline เมื่อ expiry หลักเปลี่ยน
+# ----------------------------------------------------------------------------
+def _empty_history():
+    return {"version": HISTORY_VERSION, "data": {}}
+
+
+def load_oi_history():
     if not os.path.exists(HISTORY_FILE):
-        return {"date": today_str, "prev_date": None, "current": {}, "previous": {}}
+        return _empty_history()
     try:
         with open(HISTORY_FILE, "r", encoding="utf-8") as f:
             hist = json.load(f)
-        if hist.get("date") != today_str:
-            return {
-                "date": today_str,
-                "prev_date": hist.get("date"),
-                "current": {},
-                "previous": hist.get("current", {}),
-            }
+        if hist.get("version") != HISTORY_VERSION or not isinstance(hist.get("data"), dict):
+            return _empty_history()  # ไฟล์ format เก่า (v1) -> เริ่ม baseline ใหม่
         return hist
     except Exception:
-        return {"date": today_str, "prev_date": None, "current": {}, "previous": {}}
+        return _empty_history()
 
 
 def save_oi_history(hist):
-    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+    tmp = HISTORY_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(hist, f, indent=2)
+    os.replace(tmp, HISTORY_FILE)  # เขียนแบบ atomic กันไฟล์พังถ้าสคริปต์ล่มกลางทาง
 
 
+def prune_history(hist, today_date):
+    for symbol in list(hist["data"]):
+        for exp in list(hist["data"][symbol]):
+            try:
+                if datetime.date.fromisoformat(exp) < today_date:
+                    del hist["data"][symbol][exp]
+            except ValueError:
+                del hist["data"][symbol][exp]
+        if not hist["data"][symbol]:
+            del hist["data"][symbol]
+
+
+def build_snapshot(chain, today_str):
+    def to_map(df):
+        return {
+            str(float(row["strike"])): int(row["openInterest"])
+            for _, row in df.iterrows()
+            if pd.notna(row["openInterest"]) and row["openInterest"] > 0
+        }
+
+    calls = to_map(chain.calls)
+    puts = to_map(chain.puts)
+    return {
+        "seen": today_str,
+        "call_oi": sum(calls.values()),
+        "put_oi": sum(puts.values()),
+        "calls": calls,
+        "puts": puts,
+    }
+
+
+def update_snapshot(hist, symbol, exp, snap):
+    entry = hist["data"].setdefault(symbol, {}).setdefault(exp, {"current": None, "previous": None})
+    cur = entry["current"]
+    if cur is None:
+        entry["current"] = snap
+    elif cur["calls"] != snap["calls"] or cur["puts"] != snap["puts"]:
+        entry["previous"] = cur
+        entry["current"] = snap
+    # ถ้า OI เหมือนเดิม -> คง snapshot เดิมไว้ (รักษาวันที่ "seen" แรกสุด)
+    return entry
+
+
+def build_oi_change_lines(entry, ratio, low_strike, high_strike, today_str):
+    cur, prev = entry["current"], entry["previous"]
+    if not prev:
+        return "  - Daily OI Change: Baseline saved (comparison active once provider OI refreshes)\n"
+
+    d_call = cur["call_oi"] - prev["call_oi"]
+    d_put = cur["put_oi"] - prev["put_oi"]
+
+    def top_add(cur_map, prev_map):
+        diffs = [
+            (float(k), v - prev_map.get(k, 0))
+            for k, v in cur_map.items()
+            if low_strike <= float(k) <= high_strike
+        ]
+        best = max(diffs, key=lambda x: x[1]) if diffs else None
+        return best if best and best[1] > 0 else None
+
+    extras = []
+    tc = top_add(cur["calls"], prev["calls"])
+    tp = top_add(cur["puts"], prev["puts"])
+    if tc:
+        extras.append(f"Top Call Add: {tc[0] * ratio:,.1f} ({tc[1]:+,})")
+    if tp:
+        extras.append(f"Top Put Add: {tp[0] * ratio:,.1f} ({tp[1]:+,})")
+    if cur["seen"] != today_str:
+        extras.append(f"Note: provider OI unchanged since {cur['seen']}")
+
+    extra_str = f" | {' | '.join(extras)}" if extras else ""
+    return (
+        f"  - Daily OI Change (snapshot {prev['seen']} -> {cur['seen']}): "
+        f"Call {d_call:+,} | Put {d_put:+,}{extra_str}\n"
+    )
+
+
+# ----------------------------------------------------------------------------
+# GEX
+# ----------------------------------------------------------------------------
 def bs_gamma(spot, strike, t_years, iv, r=RISK_FREE_RATE):
     if spot <= 0 or strike <= 0 or t_years <= 0 or iv <= 0.005:
         return 0.0
@@ -103,45 +199,49 @@ def bs_gamma(spot, strike, t_years, iv, r=RISK_FREE_RATE):
     return nd1 / (spot * iv * sqrt_t)
 
 
+def _side_gex(spot, df, t_years, fallback_iv):
+    total = 0.0
+    for _, row in df.iterrows():
+        oi = row.get("openInterest", 0)
+        if pd.isna(oi) or oi <= 0:
+            continue
+        iv = row.get("impliedVolatility", fallback_iv)
+        iv = float(iv) if (pd.notna(iv) and 0.05 <= float(iv) <= 3.0) else fallback_iv
+        g = bs_gamma(spot, float(row["strike"]), t_years, iv)
+        total += g * float(oi) * 100.0 * spot * spot * 0.01
+    return total
+
+
 def compute_net_gex(spot, calls_df, puts_df, t_years, fallback_iv):
-    """คำนวณ Dealer Net GEX ($ ต่อการขยับ 1% ของราคาอ้างอิง)"""
-    total_gex = 0.0
-    for _, row in calls_df.iterrows():
-        oi = row.get("openInterest", 0)
-        if pd.isna(oi) or oi <= 0:
-            continue
-        iv = row.get("impliedVolatility", fallback_iv)
-        iv = float(iv) if (pd.notna(iv) and 0.05 <= float(iv) <= 3.0) else fallback_iv
-        g = bs_gamma(spot, float(row["strike"]), t_years, iv)
-        total_gex += g * float(oi) * 100.0 * spot * spot * 0.01
-
-    for _, row in puts_df.iterrows():
-        oi = row.get("openInterest", 0)
-        if pd.isna(oi) or oi <= 0:
-            continue
-        iv = row.get("impliedVolatility", fallback_iv)
-        iv = float(iv) if (pd.notna(iv) and 0.05 <= float(iv) <= 3.0) else fallback_iv
-        g = bs_gamma(spot, float(row["strike"]), t_years, iv)
-        total_gex -= g * float(oi) * 100.0 * spot * spot * 0.01
-
-    return total_gex
+    """Dealer Net GEX ($ ต่อการขยับ 1% ของราคาอ้างอิง) — สมมติ dealer long call / short put"""
+    return _side_gex(spot, calls_df, t_years, fallback_iv) - _side_gex(spot, puts_df, t_years, fallback_iv)
 
 
-def estimate_gex_and_flip(proxy_price, calls_df, puts_df, target_exp, fallback_iv, ratio):
+def estimate_gex_and_flip(proxy_price, chains, fallback_iv, ratio, low_s, high_s):
+    """รวม GEX จากหลาย expiry (แต่ละ expiry ใช้ T ของตัวเอง) แล้วสแกนหา Gamma Flip ในกรอบ low_s..high_s"""
     try:
-        exp_date = datetime.datetime.strptime(target_exp, "%Y-%m-%d").date()
         today_utc = datetime.datetime.now(datetime.timezone.utc).date()
-        dte_days = max((exp_date - today_utc).days, 0.5)
-        t_years = dte_days / 365.0
+        slices = []
+        for exp, ch in chains.items():
+            exp_date = datetime.datetime.strptime(exp, "%Y-%m-%d").date()
+            dte_days = max((exp_date - today_utc).days, 0.5)
+            calls = ch.calls[(ch.calls["strike"] >= low_s) & (ch.calls["strike"] <= high_s)]
+            puts = ch.puts[(ch.puts["strike"] >= low_s) & (ch.puts["strike"] <= high_s)]
+            if calls.empty and puts.empty:
+                continue
+            slices.append((dte_days / 365.0, calls, puts))
+        if not slices:
+            return None, None, 0
 
-        spot_gex = compute_net_gex(proxy_price, calls_df, puts_df, t_years, fallback_iv)
+        def total_gex(s):
+            return sum(compute_net_gex(s, c, p, t, fallback_iv) for t, c, p in slices)
 
-        # สแกนหาจุดตัดศูนย์ (Gamma Flip) ในกรอบ ±8% รอบราคาปัจจุบัน
+        spot_gex = total_gex(proxy_price)
+
         steps = 64
-        low_s, high_s = proxy_price * 0.92, proxy_price * 1.08
         step_size = (high_s - low_s) / steps
         grid_prices = [low_s + i * step_size for i in range(steps + 1)]
-        grid_gex = [compute_net_gex(s, calls_df, puts_df, t_years, fallback_iv) for s in grid_prices]
+        grid_gex = [total_gex(s) for s in grid_prices]
 
         crossings = []
         for i in range(len(grid_gex) - 1):
@@ -157,11 +257,14 @@ def estimate_gex_and_flip(proxy_price, calls_df, puts_df, target_exp, fallback_i
             nearest_flip = min(crossings, key=lambda x: abs(x - proxy_price))
             flip_fut = nearest_flip * ratio
 
-        return spot_gex, flip_fut
+        return spot_gex, flip_fut, len(slices)
     except Exception:
-        return None, None
+        return None, None, 0
 
 
+# ----------------------------------------------------------------------------
+# MARKET DATA
+# ----------------------------------------------------------------------------
 def get_last_two_closes(ticker):
     df = yf.download(ticker, period="5d", interval="1d", progress=False)
     if df.empty:
@@ -192,26 +295,52 @@ def fetch_macro_context():
     return "".join(lines)
 
 
+def _get_json_with_retry(url, headers, timeout, retries):
+    last_err = None
+    for attempt in range(retries + 1):
+        try:
+            res = requests.get(url, headers=headers, timeout=timeout)
+            res.raise_for_status()
+            return res.json()
+        except Exception as e:
+            last_err = e
+            if attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+    raise last_err
+
+
 def fetch_usd_high_impact_news(bkk_tz):
     lines = ["=== USD HIGH-IMPACT NEWS (TODAY & TOMORROW, UTC+7) ===\n"]
     try:
-        url = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
         headers = {"User-Agent": "Mozilla/5.0"}
-        res = requests.get(url, headers=headers, timeout=15)
-        res.raise_for_status()
-        events = res.json()
+        events, errors = [], []
+        for i, url in enumerate(NEWS_URLS):
+            try:
+                # thisweek: retry; nextweek: ลองครั้งเดียว (มักยังไม่ publish ช่วงต้นสัปดาห์)
+                events.extend(_get_json_with_retry(url, headers, 15, retries=2 if i == 0 else 0))
+            except Exception as e:
+                if i == 0:
+                    errors.append(str(e))
+
+        if not events:
+            raise RuntimeError("; ".join(errors) or "no data returned")
 
         now_bkk = datetime.datetime.now(bkk_tz)
         today_date = now_bkk.date()
         tomorrow_date = today_date + datetime.timedelta(days=1)
 
         found = []
+        seen = set()
         for ev in events:
             if ev.get("country") != "USD" or ev.get("impact") != "High":
                 continue
             raw_date = ev.get("date")
             if not raw_date:
                 continue
+            key = (raw_date, ev.get("title"))
+            if key in seen:
+                continue
+            seen.add(key)
             try:
                 dt_bkk = datetime.datetime.fromisoformat(raw_date).astimezone(bkk_tz)
             except Exception:
@@ -257,76 +386,30 @@ def calculate_max_pain(calls_df, puts_df):
     return max_pain_strike
 
 
-def select_best_weekly_expiry(proxy):
-    expiries = proxy.options[:4]
-    best_exp = expiries[0]
-    best_chain = None
-    best_oi = -1
-
-    for exp in expiries:
+def load_chains(proxy):
+    chains = {}
+    for exp in proxy.options[:N_EXPIRIES]:
         try:
-            ch = proxy.option_chain(exp)
-            total_oi = int(ch.calls["openInterest"].fillna(0).sum() + ch.puts["openInterest"].fillna(0).sum())
-            if total_oi > best_oi:
-                best_oi = total_oi
-                best_exp = exp
-                best_chain = ch
+            chains[exp] = proxy.option_chain(exp)
         except Exception:
             continue
-
-    if best_chain is None:
-        best_chain = proxy.option_chain(best_exp)
-    return best_exp, best_chain
+    return chains
 
 
-def build_oi_change_lines(symbol, target_exp, total_call_oi, total_put_oi, calls_mp, puts_mp, ratio, hist):
-    cur_calls = {
-        str(float(row["strike"])): int(row["openInterest"])
-        for _, row in calls_mp.iterrows()
-        if pd.notna(row["openInterest"]) and row["openInterest"] > 0
-    }
-    cur_puts = {
-        str(float(row["strike"])): int(row["openInterest"])
-        for _, row in puts_mp.iterrows()
-        if pd.notna(row["openInterest"]) and row["openInterest"] > 0
-    }
-
-    hist["current"][symbol] = {
-        "expiry": target_exp,
-        "call_oi": total_call_oi,
-        "put_oi": total_put_oi,
-        "calls": cur_calls,
-        "puts": cur_puts,
-    }
-
-    prev_data = hist.get("previous", {}).get(symbol)
-    prev_date = hist.get("prev_date")
-    if not prev_data or prev_data.get("expiry") != target_exp:
-        return "  - Daily OI Change: Baseline saved today (comparison active next trading day)\n"
-
-    d_call = total_call_oi - prev_data.get("call_oi", 0)
-    d_put = total_put_oi - prev_data.get("put_oi", 0)
-
-    prev_calls = prev_data.get("calls", {})
-    prev_puts = prev_data.get("puts", {})
-
-    call_diffs = [(float(k), v - prev_calls.get(k, 0)) for k, v in cur_calls.items()]
-    put_diffs = [(float(k), v - prev_puts.get(k, 0)) for k, v in cur_puts.items()]
-
-    top_call_add = max(call_diffs, key=lambda x: x[1]) if call_diffs else None
-    top_put_add = max(put_diffs, key=lambda x: x[1]) if put_diffs else None
-
-    extras = []
-    if top_call_add and top_call_add[1] > 0:
-        extras.append(f"Top Call Add: {top_call_add[0]*ratio:,.1f} ({top_call_add[1]:+,})")
-    if top_put_add and top_put_add[1] > 0:
-        extras.append(f"Top Put Add: {top_put_add[0]*ratio:,.1f} ({top_put_add[1]:+,})")
-
-    extra_str = f" | {' | '.join(extras)}" if extras else ""
-    return f"  - Daily OI Change (vs {prev_date}): Call {d_call:+,} | Put {d_put:+,}{extra_str}\n"
+def select_best_weekly_expiry(chains):
+    best_exp, best_oi = None, -1
+    for exp, ch in chains.items():
+        try:
+            total_oi = int(ch.calls["openInterest"].fillna(0).sum() + ch.puts["openInterest"].fillna(0).sum())
+        except Exception:
+            continue
+        if total_oi > best_oi:
+            best_oi = total_oi
+            best_exp = exp
+    return best_exp  # None ถ้าไม่มี chain ใดอ่าน OI ได้
 
 
-def fetch_futures_and_options(symbol, cfg, hist):
+def fetch_futures_and_options(symbol, cfg, hist, today_str):
     lines = []
     try:
         fut_price, prev_close = get_last_two_closes(cfg["futures_ticker"])
@@ -345,7 +428,16 @@ def fetch_futures_and_options(symbol, cfg, hist):
         proxy_price = float(proxy_hist["Close"].dropna().iloc[-1])
         ratio = fut_price / proxy_price
 
-        target_exp, chain = select_best_weekly_expiry(proxy)
+        chains = load_chains(proxy)
+        if not chains:
+            lines.append("  - Options Data: Unavailable (no option chains loaded)\n")
+            return "".join(lines)
+
+        target_exp = select_best_weekly_expiry(chains)
+        if target_exp is None:
+            lines.append("  - Options Data: Unavailable (no readable open interest in any expiry)\n")
+            return "".join(lines)
+        chain = chains[target_exp]
         calls = chain.calls.copy()
         puts = chain.puts.copy()
 
@@ -365,7 +457,8 @@ def fetch_futures_and_options(symbol, cfg, hist):
         call_wing_iv = float(otm_call_df.iloc[0]["impliedVolatility"]) if not otm_call_df.empty else atm_c_iv
         iv_skew = (put_wing_iv - call_wing_iv) * 100
 
-        eff_iv = atm_iv if atm_iv > 0.01 else 0.20
+        has_iv = atm_iv > 0.01
+        eff_iv = atm_iv if has_iv else 0.20  # fallback ใช้เฉพาะ Expected Move และต้องติดป้าย Est.
         daily_1sd = fut_price * eff_iv * math.sqrt(1 / 252)
 
         band_pct = min(max((1.5 * daily_1sd) / fut_price, 0.025), 0.05)
@@ -386,11 +479,26 @@ def fetch_futures_and_options(symbol, cfg, hist):
         total_put_vol = int(puts["volume"].fillna(0).sum())
         pc_vol_ratio = (total_put_vol / total_call_vol) if total_call_vol > 0 else 0.0
 
-        mp_proxy = calculate_max_pain(calls_mp, puts_mp)
-        mp_fut = (mp_proxy * ratio) if mp_proxy else None
+        # ถ้า provider ส่ง OI = 0 ทั้ง chain (พบบ่อยกับ yfinance นอกเวลา) ข้ามทุกอย่างที่พึ่ง OI
+        # เพื่อไม่ให้ได้ Max Pain / GEX / OI change ที่เป็นขยะ และไม่เซฟ snapshot ว่างลงประวัติ
+        oi_ok = (total_call_oi + total_put_oi) > 0
 
-        # คำนวณ Estimated GEX & Gamma Flip
-        net_gex, flip_fut = estimate_gex_and_flip(proxy_price, calls_mp, puts_mp, target_exp, eff_iv, ratio)
+        mp_fut = None
+        net_gex, flip_fut, n_exp = None, None, 0
+        entry = None
+        if oi_ok:
+            # Max Pain: ใช้ทั้ง chain ของ expiry หลัก (ไม่ตัดกรอบ ±8%) เพื่อให้ตรงกับนิยามมาตรฐาน
+            mp_proxy = calculate_max_pain(calls, puts)
+            mp_fut = (mp_proxy * ratio) if mp_proxy else None
+
+            # Estimated GEX & Gamma Flip (รวมหลาย expiry) — ต้องมี IV จริง ไม่ใช้ fallback
+            if has_iv:
+                net_gex, flip_fut, n_exp = estimate_gex_and_flip(proxy_price, chains, eff_iv, ratio, mp_low, mp_high)
+
+            # OI snapshots (เก็บทุก expiry ที่ดึงมา แยกตาม expiry)
+            for exp, ch in chains.items():
+                update_snapshot(hist, symbol, exp, build_snapshot(ch, today_str))
+            entry = hist["data"][symbol][target_exp]
 
         top_calls = calls_res.sort_values(by="openInterest", ascending=False).head(3)
         top_puts = puts_sup.sort_values(by="openInterest", ascending=False).head(3)
@@ -407,21 +515,42 @@ def fetch_futures_and_options(symbol, cfg, hist):
         ]
 
         lines.append(f"  - Options Proxy ({cfg['opt_proxy']} @ {proxy_price:.2f} | Ratio {ratio:.2f}x) | Primary Expiry: {target_exp}\n")
-        lines.append(f"  - ATM Implied Volatility (IV): {eff_iv * 100:.2f}% | Wing Skew (Put-Call): {iv_skew:+.2f}%\n")
-        if net_gex is not None:
-            regime = "POSITIVE (+GEX | Mean Reversion / Pinning)" if net_gex >= 0 else "NEGATIVE (-GEX | High Volatility / Trend)"
+        if has_iv:
+            lines.append(f"  - ATM Implied Volatility (IV): {eff_iv * 100:.2f}% | Wing Skew (Put-Call): {iv_skew:+.2f}%\n")
+        else:
+            lines.append(f"  - ATM Implied Volatility (IV): Unavailable | Wing Skew: N/A | Est. fallback IV {eff_iv * 100:.0f}% used for Expected Move only\n")
+
+        if not oi_ok:
+            lines.append("  - Options OI Unavailable (provider returned zero open interest): GEX / Max Pain / OI Change skipped\n")
+        elif net_gex is not None:
+            gex_m = net_gex / 1e6
+            if abs(gex_m) < 0.005:
+                gex_m = 0.0  # กัน "$-0.00M"
+            if gex_m == 0.0:
+                regime = "NEUTRAL (~0 GEX | Near Flip)"
+            elif gex_m > 0:
+                regime = "POSITIVE (+GEX | Mean Reversion / Pinning)"
+            else:
+                regime = "NEGATIVE (-GEX | High Volatility / Trend)"
             flip_str = f"{flip_fut:,.1f}" if flip_fut else "Outside ±8% range"
-            lines.append(f"  - Est. Dealer GEX (BS Model): ${net_gex/1e6:+,.2f}M per 1% | Regime: {regime}\n")
+            lines.append(
+                f"  - Est. Dealer GEX (BS model, ETF proxy, {n_exp} expiries aggregated; "
+                f"assumes dealers long calls / short puts): ${gex_m:+,.2f}M per 1% | Regime: {regime}\n"
+            )
             lines.append(f"  - Est. Gamma Flip Level (Futures Eq.): {flip_str}\n")
-        lines.append("  - Options Expected Move (1D from IV):\n")
+        elif not has_iv:
+            lines.append("  - Est. Dealer GEX: Unavailable (no valid IV from provider)\n")
+        move_tag = "1D from IV" if has_iv else "1D, Est. from fallback IV - no live IV"
+        lines.append(f"  - Options Expected Move ({move_tag}):\n")
         lines.append(f"    * 1SD (±{daily_1sd:,.2f}): {fut_price - daily_1sd:,.2f} — {fut_price + daily_1sd:,.2f}\n")
         lines.append(f"    * 2SD (±{daily_1sd*2:,.2f}): {fut_price - daily_1sd*2:,.2f} — {fut_price + daily_1sd*2:,.2f}\n")
         lines.append(f"    * 3SD (±{daily_1sd*3:,.2f}): {fut_price - daily_1sd*3:,.2f} — {fut_price + daily_1sd*3:,.2f}\n")
         lines.append(f"  - Options Open Interest: Call OI {total_call_oi:,} | Put OI {total_put_oi:,} | P/C OI Ratio: {pc_oi_ratio:.2f}\n")
-        lines.append(build_oi_change_lines(symbol, target_exp, total_call_oi, total_put_oi, calls_mp, puts_mp, ratio, hist))
+        if entry is not None:
+            lines.append(build_oi_change_lines(entry, ratio, mp_low, mp_high, today_str))
         lines.append(f"  - Options Intraday Volume: Call Vol {total_call_vol:,} | Put Vol {total_put_vol:,} | P/C Vol Ratio: {pc_vol_ratio:.2f}\n")
         if mp_fut:
-            lines.append(f"  - Options Max Pain (Price Magnet): {mp_fut:,.1f}\n")
+            lines.append(f"  - Options Max Pain (Price Magnet, full chain {target_exp}): {mp_fut:,.1f}\n")
         lines.append(f"  - Call Walls / Resistance (+{band_pct*100:.1f}%): {', '.join(call_walls) if call_walls else 'N/A'}\n")
         lines.append(f"  - Put Walls / Support (-{band_pct*100:.1f}%): {', '.join(put_walls) if put_walls else 'N/A'}\n")
 
@@ -454,8 +583,17 @@ def fetch_cot(cfg):
         chg_short = int(float(row.get(cfg["chg_short_col"], 0)))
         oi_all = int(float(row.get("open_interest_all", 0)))
 
+        # COT เป็นตำแหน่ง ณ วันอังคาร ประกาศวันศุกร์ -> แสดงอายุข้อมูลให้เห็นชัด
+        age_str = ""
+        try:
+            age = (datetime.datetime.now(datetime.timezone.utc).date()
+                   - datetime.date.fromisoformat(report_date)).days
+            age_str = f" | Data Age: {age}d (positions as of Tuesday, released Friday)"
+        except ValueError:
+            pass
+
         return (
-            f"  - COT Report Date: {report_date} | Total Futures OI: {oi_all:,}\n"
+            f"  - COT Report Date: {report_date} | Total Futures OI: {oi_all:,}{age_str}\n"
             f"  - {cfg['group']} Long: {long_pos:,} ({chg_long:+,}) | Short: {short_pos:,} ({chg_short:+,})\n"
             f"  - {cfg['group']} Net Position: {net_pos:+,} | Spread: {spread_pos:,}\n"
         )
@@ -469,27 +607,29 @@ def main():
     now_str = now_bkk.strftime("%Y-%m-%d %H:%M:%S UTC+7")
     today_str = now_bkk.strftime("%Y-%m-%d")
 
-    hist = load_oi_history(today_str)
+    hist = load_oi_history()
+    prune_history(hist, datetime.datetime.now(datetime.timezone.utc).date())
 
+    bar = "=" * 72
     output = [
-        "========================================================================",
-        "SMARTART INSTITUTIONAL DATA FEED v6 (MACRO + NEWS + GEX + OI CHG + COT)",
-        f"Last Updated: {now_str}",
-        "========================================================================\n",
+        bar + "\n",
+        "SMARTART INSTITUTIONAL DATA FEED v7 (MACRO + NEWS + GEX + OI CHG + COT)\n",
+        f"Last Updated: {now_str}\n",
+        bar + "\n\n",
         fetch_macro_context(),
         fetch_usd_high_impact_news(bkk_tz),
     ]
 
     for symbol, cfg in ASSETS.items():
         output.append(f"=== {symbol} ({cfg['name']}) ===\n")
-        output.append(fetch_futures_and_options(symbol, cfg, hist))
+        output.append(fetch_futures_and_options(symbol, cfg, hist, today_str))
         output.append(fetch_cot(cfg))
         output.append("\n")
 
     save_oi_history(hist)
 
     with open("latest_data.txt", "w", encoding="utf-8") as f:
-        f.writelines(output)
+        f.write("".join(output))
 
 
 if __name__ == "__main__":
