@@ -2,12 +2,14 @@ name: Update SmartART Market Data
 
 on:
   schedule:
-    # รันอัตโนมัติทุกวันจันทร์-ศุกร์ เวลา 19:30 น. ตามเวลาไทย (12:30 UTC)
-    - cron: '30 12 * * 1-5'
-  workflow_dispatch: # เพิ่มปุ่มให้กดรันเองได้ทุกเมื่อ
+    # รันอัตโนมัติทุกวันจันทร์-ศุกร์ 3 รอบตามเวลาไทย (UTC+7):
+    - cron: '0 0 * * 1-5'    # 07:00 น. (สรุปหลังตลาดสหรัฐฯ ปิด)
+    - cron: '30 12 * * 1-5'  # 19:30 น. (ก่อนเข้าช่วงตลาดนิวยอร์ก)
+    - cron: '0 15 * * 1-5'   # 22:00 น. (หลังตลาดหุ้นสหรัฐฯ เปิด 30 นาที ดึง Options Volume สด)
+  workflow_dispatch: # ปุ่มกดรันเองได้ทุกเมื่อ
 
 permissions:
-  contents: write # อนุญาตให้ระบบบันทึกไฟล์ latest_data.txt ลงใน repo ได้
+  contents: write
 
 jobs:
   update-data:
