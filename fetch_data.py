@@ -4,6 +4,12 @@ import requests
 import pandas as pd
 import yfinance as yf
 
+MACRO_TICKERS = {
+    "DXY (US Dollar Index)": {"ticker": "DX-Y.NYB", "unit": ""},
+    "US10Y (10Y Treasury Yield)": {"ticker": "^TNX", "unit": "%"},
+    "VIX (Volatility Index)": {"ticker": "^VIX", "unit": ""},
+}
+
 ASSETS = {
     "GC": {
         "name": "GOLD - COMEX",
@@ -60,6 +66,36 @@ ASSETS = {
 }
 
 
+def get_last_two_closes(ticker):
+    df = yf.download(ticker, period="5d", interval="1d", progress=False)
+    if df.empty:
+        return None, None
+    closes = df["Close"].squeeze().dropna()
+    if len(closes) == 0:
+        return None, None
+    last_p = float(closes.iloc[-1])
+    prev_p = float(closes.iloc[-2]) if len(closes) >= 2 else last_p
+    return last_p, prev_p
+
+
+def fetch_macro_context():
+    lines = ["=== MACRO INTERMARKET CONTEXT (DXY / US10Y / VIX) ===\n"]
+    for label, cfg in MACRO_TICKERS.items():
+        try:
+            last_p, prev_p = get_last_two_closes(cfg["ticker"])
+            if last_p is None:
+                lines.append(f"  - {label}: Unavailable\n")
+                continue
+            chg = last_p - prev_p
+            chg_pct = (chg / prev_p) * 100 if prev_p else 0.0
+            u = cfg["unit"]
+            lines.append(f"  - {label}: {last_p:,.2f}{u} ({chg:+.2f}{u} / {chg_pct:+.2f}%)\n")
+        except Exception as e:
+            lines.append(f"  - {label}: Error ({e})\n")
+    lines.append("\n")
+    return "".join(lines)
+
+
 def calculate_max_pain(calls_df, puts_df):
     strikes = sorted(set(calls_df["strike"]).union(set(puts_df["strike"])))
     if not strikes:
@@ -79,21 +115,41 @@ def calculate_max_pain(calls_df, puts_df):
     return max_pain_strike
 
 
+def select_best_weekly_expiry(proxy):
+    """เลือกวันหมดอายุภายใน 4 รอบแรกที่มี Total OI สูงสุด (มักเป็นสัญญา Weekly วันศุกร์)"""
+    expiries = proxy.options[:4]
+    best_exp = expiries[0]
+    best_chain = None
+    best_oi = -1
+
+    for exp in expiries:
+        try:
+            ch = proxy.option_chain(exp)
+            total_oi = int(ch.calls["openInterest"].fillna(0).sum() + ch.puts["openInterest"].fillna(0).sum())
+            if total_oi > best_oi:
+                best_oi = total_oi
+                best_exp = exp
+                best_chain = ch
+        except Exception:
+            continue
+
+    if best_chain is None:
+        best_chain = proxy.option_chain(best_exp)
+    return best_exp, best_chain
+
+
 def fetch_futures_and_options(cfg):
     lines = []
     try:
-        # 1. ดึงราคา Futures ล่าสุด
-        fut_df = yf.download(cfg["futures_ticker"], period="5d", interval="1d", progress=False)
-        if fut_df.empty:
+        # 1. ราคา Futures ล่าสุด
+        fut_price, prev_close = get_last_two_closes(cfg["futures_ticker"])
+        if fut_price is None:
             return "  - Futures Price: Data unavailable\n"
-        fut_close = fut_df["Close"].squeeze().dropna()
-        fut_price = float(fut_close.iloc[-1])
-        prev_close = float(fut_close.iloc[-2]) if len(fut_close) >= 2 else fut_price
         chg = fut_price - prev_close
         chg_pct = (chg / prev_close) * 100 if prev_close else 0.0
         lines.append(f"  - Last Futures Price: {fut_price:,.2f} ({chg:+.2f} / {chg_pct:+.2f}%)\n")
 
-        # 2. ดึงข้อมูล Options Chain จาก ETF ตัวแทน
+        # 2. ดึง Options Chain จาก ETF ตัวแทน (เลือก Expiry ที่มี OI หนาแน่นสุดในสัปดาห์)
         proxy = yf.Ticker(cfg["opt_proxy"])
         proxy_hist = proxy.history(period="5d")
         if proxy_hist.empty or not proxy.options:
@@ -101,21 +157,47 @@ def fetch_futures_and_options(cfg):
             return "".join(lines)
 
         proxy_price = float(proxy_hist["Close"].dropna().iloc[-1])
-        ratio = fut_price / proxy_price  # อัตราส่วนแปลงราคา ETF -> Futures
+        ratio = fut_price / proxy_price
 
-        # เลือกวันหมดอายุใกล้สุด (หรือถัดไปหากวันหมดอายุตรงกับวันนี้และตลาดปิดแล้ว)
-        expiries = proxy.options
-        target_exp = expiries[0]
-        chain = proxy.option_chain(target_exp)
+        target_exp, chain = select_best_weekly_expiry(proxy)
         calls = chain.calls.copy()
         puts = chain.puts.copy()
 
-        # กรองเฉพาะ Strike รอบราคาปัจจุบัน ±15% เพื่อตัด Noise
-        low_bound, high_bound = proxy_price * 0.85, proxy_price * 1.15
-        calls_near = calls[(calls["strike"] >= low_bound) & (calls["strike"] <= high_bound)].copy()
-        puts_near = puts[(puts["strike"] >= low_bound) & (puts["strike"] <= high_bound)].copy()
+        # กรองช่วง ±8% สำหรับคำนวณ Max Pain และ IV เพื่อตัด Noise นอกกรอบไกล
+        mp_low, mp_high = proxy_price * 0.92, proxy_price * 1.08
+        calls_mp = calls[(calls["strike"] >= mp_low) & (calls["strike"] <= mp_high)].copy()
+        puts_mp = puts[(puts["strike"] >= mp_low) & (puts["strike"] <= mp_high)].copy()
 
-        # คำนวณ OI และ Volume รวม
+        # คำนวณ ATM IV และ Wing Skew (OTM Put ~97% vs OTM Call ~103%)
+        calls_mp["dist"] = (calls_mp["strike"] - proxy_price).abs()
+        puts_mp["dist"] = (puts_mp["strike"] - proxy_price).abs()
+        atm_c_iv = float(calls_mp.sort_values("dist").iloc[0]["impliedVolatility"]) if not calls_mp.empty else 0.0
+        atm_p_iv = float(puts_mp.sort_values("dist").iloc[0]["impliedVolatility"]) if not puts_mp.empty else 0.0
+        atm_iv = (atm_c_iv + atm_p_iv) / 2 if (atm_c_iv > 0 and atm_p_iv > 0) else max(atm_c_iv, atm_p_iv)
+
+        otm_put_df = puts_mp[puts_mp["strike"] <= proxy_price * 0.97].sort_values("strike", ascending=False)
+        otm_call_df = calls_mp[calls_mp["strike"] >= proxy_price * 1.03].sort_values("strike", ascending=True)
+        put_wing_iv = float(otm_put_df.iloc[0]["impliedVolatility"]) if not otm_put_df.empty else atm_p_iv
+        call_wing_iv = float(otm_call_df.iloc[0]["impliedVolatility"]) if not otm_call_df.empty else atm_c_iv
+        iv_skew = (put_wing_iv - call_wing_iv) * 100
+
+        # คำนวณ Daily Expected Move (1D) จาก ATM IV
+        eff_iv = atm_iv if atm_iv > 0.01 else 0.20
+        daily_1sd = fut_price * eff_iv * math.sqrt(1 / 252)
+
+        # บีบกรอบหา Top Call/Put OI ให้อยู่ในระยะ Day Trade (±1.5 SD หรืออย่างน้อย ±2.5% และไม่เกิน ±5%)
+        band_pct = min(max((1.5 * daily_1sd) / fut_price, 0.025), 0.05)
+        dt_low, dt_high = proxy_price * (1 - band_pct), proxy_price * (1 + band_pct)
+        calls_dt = calls[(calls["strike"] >= dt_low) & (calls["strike"] <= dt_high)].copy()
+        puts_dt = puts[(puts["strike"] >= dt_low) & (puts["strike"] <= dt_high)].copy()
+
+        # Fallback หากในกรอบแคบไม่มีข้อมูล
+        if calls_dt.empty:
+            calls_dt = calls_mp
+        if puts_dt.empty:
+            puts_dt = puts_mp
+
+        # OI & Volume รวมทั้ง Expiry
         total_call_oi = int(calls["openInterest"].fillna(0).sum())
         total_put_oi = int(puts["openInterest"].fillna(0).sum())
         pc_oi_ratio = (total_put_oi / total_call_oi) if total_call_oi > 0 else 0.0
@@ -124,13 +206,13 @@ def fetch_futures_and_options(cfg):
         total_put_vol = int(puts["volume"].fillna(0).sum())
         pc_vol_ratio = (total_put_vol / total_call_vol) if total_call_vol > 0 else 0.0
 
-        # คำนวณ Max Pain (แปลงเป็นระดับ Futures)
-        mp_proxy = calculate_max_pain(calls_near, puts_near)
+        # Max Pain (Price Magnet)
+        mp_proxy = calculate_max_pain(calls_mp, puts_mp)
         mp_fut = (mp_proxy * ratio) if mp_proxy else None
 
-        # Top 3 Call OI Strikes & Top 3 Put OI Strikes
-        top_calls = calls_near.sort_values(by="openInterest", ascending=False).head(3)
-        top_puts = puts_near.sort_values(by="openInterest", ascending=False).head(3)
+        # Top 3 Call/Put OI ภายในกรอบ Day Trade
+        top_calls = calls_dt.sort_values(by="openInterest", ascending=False).head(3)
+        top_puts = puts_dt.sort_values(by="openInterest", ascending=False).head(3)
 
         call_walls = [
             f"{row['strike']*ratio:,.1f} ({int(row['openInterest']):,})"
@@ -143,24 +225,7 @@ def fetch_futures_and_options(cfg):
             if pd.notna(row["openInterest"]) and row["openInterest"] > 0
         ]
 
-        # คำนวณ ATM IV และ IV Skew (เทียบ OTM Put ~97% กับ OTM Call ~103%)
-        calls_near["dist"] = (calls_near["strike"] - proxy_price).abs()
-        puts_near["dist"] = (puts_near["strike"] - proxy_price).abs()
-        atm_c_iv = float(calls_near.sort_values("dist").iloc[0]["impliedVolatility"]) if not calls_near.empty else 0.0
-        atm_p_iv = float(puts_near.sort_values("dist").iloc[0]["impliedVolatility"]) if not puts_near.empty else 0.0
-        atm_iv = (atm_c_iv + atm_p_iv) / 2 if (atm_c_iv > 0 and atm_p_iv > 0) else max(atm_c_iv, atm_p_iv)
-
-        otm_put_df = puts_near[puts_near["strike"] <= proxy_price * 0.97].sort_values("strike", ascending=False)
-        otm_call_df = calls_near[calls_near["strike"] >= proxy_price * 1.03].sort_values("strike", ascending=True)
-        put_wing_iv = float(otm_put_df.iloc[0]["impliedVolatility"]) if not otm_put_df.empty else atm_p_iv
-        call_wing_iv = float(otm_call_df.iloc[0]["impliedVolatility"]) if not otm_call_df.empty else atm_c_iv
-        iv_skew = (put_wing_iv - call_wing_iv) * 100  # ค่าบวก = Put แพงกว่า Call (Bearish/Hedging skew)
-
-        # คำนวณ Daily Expected Move (1D) จาก ATM Implied Volatility
-        eff_iv = atm_iv if atm_iv > 0.01 else 0.20
-        daily_1sd = fut_price * eff_iv * math.sqrt(1 / 252)
-
-        lines.append(f"  - Options Proxy ({cfg['opt_proxy']} @ {proxy_price:.2f} | Ratio {ratio:.2f}x) | Expiry: {target_exp}\n")
+        lines.append(f"  - Options Proxy ({cfg['opt_proxy']} @ {proxy_price:.2f} | Ratio {ratio:.2f}x) | Primary Expiry: {target_exp}\n")
         lines.append(f"  - ATM Implied Volatility (IV): {eff_iv * 100:.2f}% | Wing Skew (Put-Call): {iv_skew:+.2f}%\n")
         lines.append("  - Options Expected Move (1D from IV):\n")
         lines.append(f"    * 1SD (±{daily_1sd:,.2f}): {fut_price - daily_1sd:,.2f} — {fut_price + daily_1sd:,.2f}\n")
@@ -170,8 +235,8 @@ def fetch_futures_and_options(cfg):
         lines.append(f"  - Options Intraday Volume: Call Vol {total_call_vol:,} | Put Vol {total_put_vol:,} | P/C Vol Ratio: {pc_vol_ratio:.2f}\n")
         if mp_fut:
             lines.append(f"  - Options Max Pain (Price Magnet): {mp_fut:,.1f}\n")
-        lines.append(f"  - Top Call OI Levels (Futures Eq.): {', '.join(call_walls) if call_walls else 'N/A'}\n")
-        lines.append(f"  - Top Put OI Levels (Futures Eq.): {', '.join(put_walls) if put_walls else 'N/A'}\n")
+        lines.append(f"  - Actionable Call Walls (±{band_pct*100:.1f}%): {', '.join(call_walls) if call_walls else 'N/A'}\n")
+        lines.append(f"  - Actionable Put Walls (±{band_pct*100:.1f}%): {', '.join(put_walls) if put_walls else 'N/A'}\n")
 
     except Exception as e:
         lines.append(f"  - Futures/Options Error: {e}\n")
@@ -216,10 +281,11 @@ def main():
     now_bkk = datetime.datetime.now(bkk_tz).strftime("%Y-%m-%d %H:%M:%S UTC+7")
 
     output = [
-        "=============================================================",
-        "SMARTART INSTITUTIONAL DATA FEED (COT + OPTIONS + EXPECTED MOVE)",
+        "====================================================================",
+        "SMARTART INSTITUTIONAL DATA FEED v4 (MACRO + OPTIONS + COT)",
         f"Last Updated: {now_bkk}",
-        "=============================================================\n",
+        "====================================================================\n",
+        fetch_macro_context(),
     ]
 
     for symbol, cfg in ASSETS.items():
