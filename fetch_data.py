@@ -484,12 +484,17 @@ def fetch_futures_and_options(symbol, cfg, hist, today_str):
         oi_ok = (total_call_oi + total_put_oi) > 0
 
         mp_fut = None
+        mp_note = None
         net_gex, flip_fut, n_exp = None, None, 0
         entry = None
         if oi_ok:
             # Max Pain: ใช้ทั้ง chain ของ expiry หลัก (ไม่ตัดกรอบ ±8%) เพื่อให้ตรงกับนิยามมาตรฐาน
             mp_proxy = calculate_max_pain(calls, puts)
             mp_fut = (mp_proxy * ratio) if mp_proxy else None
+            # Sanity check: ถ้า OI บาง/กระจุกที่ปีกสุดขอบ Max Pain จะหลุดไปไกลจากราคามาก -> ไม่น่าเชื่อถือ
+            if mp_fut and abs(mp_fut / fut_price - 1) > 0.10:
+                mp_note = f"N/A (computed {mp_fut:,.1f} is >10% from price - thin/skewed OI, unreliable)"
+                mp_fut = None
 
             # Estimated GEX & Gamma Flip (รวมหลาย expiry) — ต้องมี IV จริง ไม่ใช้ fallback
             if has_iv:
@@ -551,6 +556,8 @@ def fetch_futures_and_options(symbol, cfg, hist, today_str):
         lines.append(f"  - Options Intraday Volume: Call Vol {total_call_vol:,} | Put Vol {total_put_vol:,} | P/C Vol Ratio: {pc_vol_ratio:.2f}\n")
         if mp_fut:
             lines.append(f"  - Options Max Pain (Price Magnet, full chain {target_exp}): {mp_fut:,.1f}\n")
+        elif mp_note:
+            lines.append(f"  - Options Max Pain (full chain {target_exp}): {mp_note}\n")
         lines.append(f"  - Call Walls / Resistance (+{band_pct*100:.1f}%): {', '.join(call_walls) if call_walls else 'N/A'}\n")
         lines.append(f"  - Put Walls / Support (-{band_pct*100:.1f}%): {', '.join(put_walls) if put_walls else 'N/A'}\n")
 
