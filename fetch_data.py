@@ -96,6 +96,53 @@ def fetch_macro_context():
     return "".join(lines)
 
 
+def fetch_usd_high_impact_news(bkk_tz):
+    """ดึงปฏิทินข่าวกล่องแดงสหรัฐฯ (High Impact) ของวันนี้และพรุ่งนี้ (เวลาไทย UTC+7)"""
+    lines = ["=== USD HIGH-IMPACT NEWS (TODAY & TOMORROW, UTC+7) ===\n"]
+    try:
+        url = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
+        headers = {"User-Agent": "Mozilla/5.0"}
+        res = requests.get(url, headers=headers, timeout=15)
+        res.raise_for_status()
+        events = res.json()
+
+        now_bkk = datetime.datetime.now(bkk_tz)
+        today_date = now_bkk.date()
+        tomorrow_date = today_date + datetime.timedelta(days=1)
+
+        found = []
+        for ev in events:
+            if ev.get("country") != "USD" or ev.get("impact") != "High":
+                continue
+            raw_date = ev.get("date")
+            if not raw_date:
+                continue
+            try:
+                dt_bkk = datetime.datetime.fromisoformat(raw_date).astimezone(bkk_tz)
+            except Exception:
+                continue
+
+            if dt_bkk.date() in (today_date, tomorrow_date):
+                day_tag = "TODAY" if dt_bkk.date() == today_date else "TOMORROW"
+                time_str = dt_bkk.strftime("%Y-%m-%d %H:%M")
+                title = ev.get("title", "N/A")
+                fc = ev.get("forecast") or "-"
+                prev = ev.get("previous") or "-"
+                found.append((dt_bkk, f"  - [{day_tag} {time_str}] {title} | Forecast: {fc} | Prev: {prev}\n"))
+
+        if not found:
+            lines.append("  - No USD High-Impact News scheduled for today or tomorrow.\n")
+        else:
+            found.sort(key=lambda x: x[0])
+            for _, line in found:
+                lines.append(line)
+    except Exception as e:
+        lines.append(f"  - News Feed Temporarily Unavailable ({e})\n")
+
+    lines.append("\n")
+    return "".join(lines)
+
+
 def calculate_max_pain(calls_df, puts_df):
     strikes = sorted(set(calls_df["strike"]).union(set(puts_df["strike"])))
     if not strikes:
@@ -149,7 +196,7 @@ def fetch_futures_and_options(cfg):
         chg_pct = (chg / prev_close) * 100 if prev_close else 0.0
         lines.append(f"  - Last Futures Price: {fut_price:,.2f} ({chg:+.2f} / {chg_pct:+.2f}%)\n")
 
-        # 2. ดึง Options Chain จาก ETF ตัวแทน (เลือก Expiry ที่มี OI หนาแน่นสุดในสัปดาห์)
+        # 2. ดึง Options Chain จาก ETF ตัวแทน
         proxy = yf.Ticker(cfg["opt_proxy"])
         proxy_hist = proxy.history(period="5d")
         if proxy_hist.empty or not proxy.options:
@@ -163,7 +210,7 @@ def fetch_futures_and_options(cfg):
         calls = chain.calls.copy()
         puts = chain.puts.copy()
 
-        # กรองช่วง ±8% สำหรับคำนวณ Max Pain และ IV เพื่อตัด Noise นอกกรอบไกล
+        # กรองช่วง ±8% สำหรับคำนวณ Max Pain และ IV
         mp_low, mp_high = proxy_price * 0.92, proxy_price * 1.08
         calls_mp = calls[(calls["strike"] >= mp_low) & (calls["strike"] <= mp_high)].copy()
         puts_mp = puts[(puts["strike"] >= mp_low) & (puts["strike"] <= mp_high)].copy()
@@ -185,17 +232,18 @@ def fetch_futures_and_options(cfg):
         eff_iv = atm_iv if atm_iv > 0.01 else 0.20
         daily_1sd = fut_price * eff_iv * math.sqrt(1 / 252)
 
-        # บีบกรอบหา Top Call/Put OI ให้อยู่ในระยะ Day Trade (±1.5 SD หรืออย่างน้อย ±2.5% และไม่เกิน ±5%)
+        # กรอง Call Walls (เฉพาะแนวต้าน >= ราคาปัจจุบัน) และ Put Walls (เฉพาะแนวรับ <= ราคาปัจจุบัน)
         band_pct = min(max((1.5 * daily_1sd) / fut_price, 0.025), 0.05)
         dt_low, dt_high = proxy_price * (1 - band_pct), proxy_price * (1 + band_pct)
-        calls_dt = calls[(calls["strike"] >= dt_low) & (calls["strike"] <= dt_high)].copy()
-        puts_dt = puts[(puts["strike"] >= dt_low) & (puts["strike"] <= dt_high)].copy()
 
-        # Fallback หากในกรอบแคบไม่มีข้อมูล
-        if calls_dt.empty:
-            calls_dt = calls_mp
-        if puts_dt.empty:
-            puts_dt = puts_mp
+        calls_res = calls[(calls["strike"] >= proxy_price) & (calls["strike"] <= dt_high)].copy()
+        puts_sup = puts[(puts["strike"] <= proxy_price) & (puts["strike"] >= dt_low)].copy()
+
+        # Fallback หากในกรอบแคบไม่มี Strike
+        if calls_res.empty:
+            calls_res = calls[calls["strike"] >= proxy_price].copy()
+        if puts_sup.empty:
+            puts_sup = puts[puts["strike"] <= proxy_price].copy()
 
         # OI & Volume รวมทั้ง Expiry
         total_call_oi = int(calls["openInterest"].fillna(0).sum())
@@ -210,9 +258,9 @@ def fetch_futures_and_options(cfg):
         mp_proxy = calculate_max_pain(calls_mp, puts_mp)
         mp_fut = (mp_proxy * ratio) if mp_proxy else None
 
-        # Top 3 Call/Put OI ภายในกรอบ Day Trade
-        top_calls = calls_dt.sort_values(by="openInterest", ascending=False).head(3)
-        top_puts = puts_dt.sort_values(by="openInterest", ascending=False).head(3)
+        # Top 3 Call Resistance & Put Support
+        top_calls = calls_res.sort_values(by="openInterest", ascending=False).head(3)
+        top_puts = puts_sup.sort_values(by="openInterest", ascending=False).head(3)
 
         call_walls = [
             f"{row['strike']*ratio:,.1f} ({int(row['openInterest']):,})"
@@ -235,8 +283,8 @@ def fetch_futures_and_options(cfg):
         lines.append(f"  - Options Intraday Volume: Call Vol {total_call_vol:,} | Put Vol {total_put_vol:,} | P/C Vol Ratio: {pc_vol_ratio:.2f}\n")
         if mp_fut:
             lines.append(f"  - Options Max Pain (Price Magnet): {mp_fut:,.1f}\n")
-        lines.append(f"  - Actionable Call Walls (±{band_pct*100:.1f}%): {', '.join(call_walls) if call_walls else 'N/A'}\n")
-        lines.append(f"  - Actionable Put Walls (±{band_pct*100:.1f}%): {', '.join(put_walls) if put_walls else 'N/A'}\n")
+        lines.append(f"  - Call Walls / Resistance (+{band_pct*100:.1f}%): {', '.join(call_walls) if call_walls else 'N/A'}\n")
+        lines.append(f"  - Put Walls / Support (-{band_pct*100:.1f}%): {', '.join(put_walls) if put_walls else 'N/A'}\n")
 
     except Exception as e:
         lines.append(f"  - Futures/Options Error: {e}\n")
@@ -281,11 +329,12 @@ def main():
     now_bkk = datetime.datetime.now(bkk_tz).strftime("%Y-%m-%d %H:%M:%S UTC+7")
 
     output = [
-        "====================================================================",
-        "SMARTART INSTITUTIONAL DATA FEED v4 (MACRO + OPTIONS + COT)",
+        "======================================================================",
+        "SMARTART INSTITUTIONAL DATA FEED v5 (MACRO + NEWS + OPTIONS + COT)",
         f"Last Updated: {now_bkk}",
-        "====================================================================\n",
+        "======================================================================\n",
         fetch_macro_context(),
+        fetch_usd_high_impact_news(bkk_tz),
     ]
 
     for symbol, cfg in ASSETS.items():
