@@ -11,12 +11,12 @@ HISTORY_FILE = "oi_history.json"
 CACHE_FILE = "options_cache.json"
 HISTORY_VERSION = 2
 RISK_FREE_RATE = 0.045
-N_EXPIRIES = 6               # จำนวน expiry ที่ดึงมาคำนวณ GEX / เก็บ snapshot OI
-PRIMARY_CANDIDATES = 4       # เลือก Primary Expiry จาก 4 expiry แรก (ใกล้สุด) ก่อน หากว่างทั้งหมดจึงดูรอบถัดไป
-CHAIN_DELAY_SEC = 0.1        # หน่วงสั้นๆ ลดโอกาสโดน Yahoo Finance rate limit
+N_EXPIRIES = 6                # จำนวน expiry ที่ดึงมาคำนวณ GEX / เก็บ snapshot OI
+PRIMARY_CANDIDATES = 4        # เลือก Primary Expiry จาก 4 expiry แรก (ใกล้สุด) ก่อน หากว่างทั้งหมดจึงดูรอบถัดไป
+CHAIN_DELAY_SEC = 0.1         # หน่วงสั้นๆ ลดโอกาสโดน Yahoo Finance rate limit
 CACHE_MAX_AGE_HOURS = 72
-IV_MIN, IV_MAX = 0.02, 3.0   # IV ที่ถือว่าใช้ได้ (กรอง NaN / 0.00001 / ค่าเพี้ยนของ yfinance)
-ATM_MAX_DIST = 0.03          # strike ที่ใช้หา ATM IV ต้องห่างราคาไม่เกิน ±3%
+IV_MIN, IV_MAX = 0.065, 3.0   # IV ที่ถือว่าใช้ได้ (กรอง NaN / 0.03125 / 0.0625 dummy IV ของ yfinance)
+ATM_MAX_DIST = 0.03           # strike ที่ใช้หา ATM IV ต้องห่างราคาไม่เกิน ±3%
 
 NEWS_URLS = [
     "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
@@ -87,8 +87,6 @@ ASSETS = {
 
 # ----------------------------------------------------------------------------
 # OI HISTORY (v2)
-# โครงสร้าง: {"version": 2, "data": {SYMBOL: {EXPIRY: {"current": snap, "previous": snap|None}}}}
-# snapshot จะ "roll" (current -> previous) ก็ต่อเมื่อ OI ที่ provider ส่งมาเปลี่ยนจริง
 # ----------------------------------------------------------------------------
 def _empty_history():
     return {"version": HISTORY_VERSION, "data": {}}
@@ -129,7 +127,6 @@ def prune_history(hist, today_utc_date):
 
 # ----------------------------------------------------------------------------
 # OPTIONS CACHE: แยกไฟล์ options_cache.json พร้อมอายุแคชสูงสุด 72 ชั่วโมง
-# ใช้แสดงเมื่อ provider ส่ง OI / IV ว่าง โดยติดป้าย [CACHED @ เวลา | age] เสมอ
 # ----------------------------------------------------------------------------
 def load_cache():
     try:
@@ -154,7 +151,7 @@ def get_fresh_cache(cache_store, symbol, now_dt):
     try:
         age_h = (now_dt - datetime.datetime.fromisoformat(c["ts"])).total_seconds() / 3600.0
         expired = datetime.date.fromisoformat(c["expiry"]) < now_dt.astimezone(datetime.timezone.utc).date()
-        if age_h < 0 or age_h > CACHE_MAX_AGE_HOURS or expired:
+        if age_h < 0 or age_h > CACHE_MAX_AGE_HOURS or expired or float(c.get("atm_iv", 0)) < IV_MIN:
             return None
         return {**c, "age_h": age_h}
     except Exception:
@@ -200,7 +197,6 @@ def build_snapshot(chain, today_str):
 
 def update_snapshot(hist, symbol, exp, snap):
     if snap["call_oi"] == 0 and snap["put_oi"] == 0:
-        # expiry นี้ provider ส่ง OI ว่าง -> ห้ามเซฟทับข้อมูลจริงในประวัติ
         return hist["data"].get(symbol, {}).get(exp)
     entry = hist["data"].setdefault(symbol, {}).setdefault(exp, {"current": None, "previous": None})
     cur = entry["current"]
@@ -267,19 +263,17 @@ def _side_gex(spot, df, t_years, fallback_iv):
         if pd.isna(oi) or oi <= 0:
             continue
         iv = row.get("impliedVolatility", fallback_iv)
-        iv = float(iv) if (pd.notna(iv) and 0.05 <= float(iv) <= 3.0) else fallback_iv
+        iv = float(iv) if (pd.notna(iv) and IV_MIN <= float(iv) <= IV_MAX) else fallback_iv
         g = bs_gamma(spot, float(row["strike"]), t_years, iv)
         total += g * float(oi) * 100.0 * spot * spot * 0.01
     return total
 
 
 def compute_net_gex(spot, calls_df, puts_df, t_years, fallback_iv):
-    """Dealer Net GEX ($ ต่อการขยับ 1% ของราคาอ้างอิง) — สมมติ dealer long call / short put"""
     return _side_gex(spot, calls_df, t_years, fallback_iv) - _side_gex(spot, puts_df, t_years, fallback_iv)
 
 
 def estimate_gex_and_flip(proxy_price, chains, fallback_iv, ratio, low_s, high_s):
-    """รวม GEX จากหลาย expiry ที่มี OI จริงในกรอบ low_s..high_s และสแกนหา Gamma Flip"""
     try:
         today_utc = datetime.datetime.now(datetime.timezone.utc).date()
         slices = []
@@ -307,7 +301,6 @@ def estimate_gex_and_flip(proxy_price, chains, fallback_iv, ratio, low_s, high_s
         grid_prices = [low_s + i * step_size for i in range(steps + 1)]
         grid_gex = [total_gex(s) for s in grid_prices]
 
-        # Guard: ถ้าทั้งกริดเป็นศูนย์ (ไม่มี GEX จริงในกรอบ) อย่าสร้าง False Gamma Flip
         if not any(abs(g) > 1e-6 for g in grid_gex):
             return None, None, 0
 
@@ -470,7 +463,6 @@ def load_chains(proxy):
 
 
 def select_best_weekly_expiry(chains):
-    """เลือก Primary Expiry จาก 4 รอบใกล้สุดก่อน; หาก OI=0 ทั้ง 4 รอบ ค่อยขยับไปดูรอบถัดไปที่โหลดมา"""
     all_exps = list(chains.keys())
     near_exps = all_exps[:PRIMARY_CANDIDATES]
     far_exps = all_exps[PRIMARY_CANDIDATES:]
@@ -499,18 +491,23 @@ def select_best_weekly_expiry(chains):
 
 
 def valid_iv_rows(df):
-    """เก็บเฉพาะแถวที่ IV สมเหตุผล (กรอง NaN / 0.00001 / ค่าสูงผิดปกติของ yfinance)"""
+    """เก็บเฉพาะแถวที่ IV สมเหตุผลและมี quote จริง (กรอง NaN / 0.03125 / 0.0625 dummy IV ของ yfinance)"""
     if df is None or df.empty or "impliedVolatility" not in df.columns:
         return pd.DataFrame(columns=df.columns if df is not None else [])
     iv = pd.to_numeric(df["impliedVolatility"], errors="coerce")
     mask = iv.notna() & (iv >= IV_MIN) & (iv <= IV_MAX)
+    if "bid" in df.columns and "ask" in df.columns:
+        bid = pd.to_numeric(df["bid"], errors="coerce").fillna(0)
+        ask = pd.to_numeric(df["ask"], errors="coerce").fillna(0)
+        has_live_quotes = ((bid > 0) | (ask > 0)).any()
+        if has_live_quotes:
+            mask = mask & ((bid > 0) | (ask > 0))
     out = df.loc[mask].copy()
     out["impliedVolatility"] = iv.loc[mask]
     return out
 
 
 def nearest_valid_iv(df, price, max_dist_pct):
-    """IV ของ strike ที่ใกล้ราคาที่สุด (ต้องไม่ไกลเกิน max_dist_pct) จากแถวที่กรอง IV แล้ว"""
     if df.empty:
         return None
     dist = (df["strike"] - price).abs()
@@ -557,7 +554,6 @@ def fetch_futures_and_options(symbol, cfg, hist, cache_store, today_str, now_dt)
         calls_mp = calls[(calls["strike"] >= mp_low) & (calls["strike"] <= mp_high)].copy()
         puts_mp = puts[(puts["strike"] >= mp_low) & (puts["strike"] <= mp_high)].copy()
 
-        # กรอง IV ขยะ (NaN / ใกล้ศูนย์ / >300%) ก่อนหา ATM IV และ Wing Skew เสมอ
         calls_iv = valid_iv_rows(calls_mp)
         puts_iv = valid_iv_rows(puts_mp)
         atm_c_iv = nearest_valid_iv(calls_iv, proxy_price, ATM_MAX_DIST)
@@ -572,7 +568,6 @@ def fetch_futures_and_options(symbol, cfg, hist, cache_store, today_str, now_dt)
         call_wing_iv = float(otm_call_df.iloc[0]["impliedVolatility"]) if not otm_call_df.empty else atm_c_iv
         iv_skew = (put_wing_iv - call_wing_iv) * 100 if (put_wing_iv is not None and call_wing_iv is not None) else None
 
-        # IV สำหรับ Expected Move: live > cached > fallback 20%
         cache = get_fresh_cache(cache_store, symbol, now_dt)
         if has_iv:
             eff_iv, iv_source = atm_iv, "live"
@@ -636,7 +631,6 @@ def fetch_futures_and_options(symbol, cfg, hist, cache_store, today_str, now_dt)
                 if pd.notna(row["openInterest"]) and row["openInterest"] > 0
             ]
 
-        # ---------------- ประกอบผลลัพธ์ (ราคาทั้งหมดไม่ใส่เครื่องหมาย ,) ----------------
         lines.append(f"  - Options Proxy ({cfg['opt_proxy']} @ {proxy_price:.2f} | Ratio {ratio:.2f}x) | Primary Expiry: {target_exp}\n")
 
         iv_line = None
@@ -716,7 +710,6 @@ def fetch_futures_and_options(symbol, cfg, hist, cache_store, today_str, now_dt)
             lines.append(call_walls_line)
             lines.append(put_walls_line)
 
-        # เก็บ snapshot ล่าสุดที่สมบูรณ์ (OI + IV จริง + GEX) ลง options_cache.json
         if oi_ok and has_iv and net_gex is not None:
             cache_store[symbol] = {
                 "ts": now_dt.isoformat(),
@@ -787,7 +780,7 @@ def main():
     bar = "=" * 72
     output = [
         bar + "\n",
-        "SMARTART INSTITUTIONAL DATA FEED v8.1 (MACRO + NEWS + GEX + OI CHG + COT)\n",
+        "SMARTART INSTITUTIONAL DATA FEED v8.2 (MACRO + NEWS + GEX + OI CHG + COT)\n",
         f"Last Updated: {now_str}\n",
         bar + "\n\n",
         fetch_macro_context(),
