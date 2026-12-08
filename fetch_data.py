@@ -491,7 +491,7 @@ def select_best_weekly_expiry(chains):
 
 
 def valid_iv_rows(df):
-    """เก็บเฉพาะแถวที่ IV สมเหตุผลและมี quote จริง (กรอง NaN / 0.03125 / 0.0625 dummy IV ของ yfinance)"""
+    """เก็บเฉพาะแถวที่ IV สมเหตุผลและมี bid/ask จริง (ตัด dummy IV 3.13% / 6.25% / 12.50% นอกเวลาตลาดออก 100%)"""
     if df is None or df.empty or "impliedVolatility" not in df.columns:
         return pd.DataFrame(columns=df.columns if df is not None else [])
     iv = pd.to_numeric(df["impliedVolatility"], errors="coerce")
@@ -499,9 +499,7 @@ def valid_iv_rows(df):
     if "bid" in df.columns and "ask" in df.columns:
         bid = pd.to_numeric(df["bid"], errors="coerce").fillna(0)
         ask = pd.to_numeric(df["ask"], errors="coerce").fillna(0)
-        has_live_quotes = ((bid > 0) | (ask > 0)).any()
-        if has_live_quotes:
-            mask = mask & ((bid > 0) | (ask > 0))
+        mask = mask & ((bid > 0) | (ask > 0))
     out = df.loc[mask].copy()
     out["impliedVolatility"] = iv.loc[mask]
     return out
@@ -780,7 +778,7 @@ def main():
     bar = "=" * 72
     output = [
         bar + "\n",
-        "SMARTART INSTITUTIONAL DATA FEED v8.2 (MACRO + NEWS + GEX + OI CHG + COT)\n",
+        "SMARTART INSTITUTIONAL DATA FEED v8.3 (MACRO + NEWS + GEX + OI CHG + COT)\n",
         f"Last Updated: {now_str}\n",
         bar + "\n\n",
         fetch_macro_context(),
