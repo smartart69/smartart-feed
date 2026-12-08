@@ -1,8 +1,13 @@
 import datetime
+import json
 import math
+import os
 import requests
 import pandas as pd
 import yfinance as yf
+
+HISTORY_FILE = "oi_history.json"
+RISK_FREE_RATE = 0.045
 
 MACRO_TICKERS = {
     "DXY (US Dollar Index)": {"ticker": "DX-Y.NYB", "unit": ""},
@@ -66,6 +71,97 @@ ASSETS = {
 }
 
 
+def load_oi_history(today_str):
+    if not os.path.exists(HISTORY_FILE):
+        return {"date": today_str, "prev_date": None, "current": {}, "previous": {}}
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            hist = json.load(f)
+        if hist.get("date") != today_str:
+            return {
+                "date": today_str,
+                "prev_date": hist.get("date"),
+                "current": {},
+                "previous": hist.get("current", {}),
+            }
+        return hist
+    except Exception:
+        return {"date": today_str, "prev_date": None, "current": {}, "previous": {}}
+
+
+def save_oi_history(hist):
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(hist, f, indent=2)
+
+
+def bs_gamma(spot, strike, t_years, iv, r=RISK_FREE_RATE):
+    if spot <= 0 or strike <= 0 or t_years <= 0 or iv <= 0.005:
+        return 0.0
+    sqrt_t = math.sqrt(t_years)
+    d1 = (math.log(spot / strike) + (r + 0.5 * iv * iv) * t_years) / (iv * sqrt_t)
+    nd1 = math.exp(-0.5 * d1 * d1) / math.sqrt(2.0 * math.pi)
+    return nd1 / (spot * iv * sqrt_t)
+
+
+def compute_net_gex(spot, calls_df, puts_df, t_years, fallback_iv):
+    """คำนวณ Dealer Net GEX ($ ต่อการขยับ 1% ของราคาอ้างอิง)"""
+    total_gex = 0.0
+    for _, row in calls_df.iterrows():
+        oi = row.get("openInterest", 0)
+        if pd.isna(oi) or oi <= 0:
+            continue
+        iv = row.get("impliedVolatility", fallback_iv)
+        iv = float(iv) if (pd.notna(iv) and 0.05 <= float(iv) <= 3.0) else fallback_iv
+        g = bs_gamma(spot, float(row["strike"]), t_years, iv)
+        total_gex += g * float(oi) * 100.0 * spot * spot * 0.01
+
+    for _, row in puts_df.iterrows():
+        oi = row.get("openInterest", 0)
+        if pd.isna(oi) or oi <= 0:
+            continue
+        iv = row.get("impliedVolatility", fallback_iv)
+        iv = float(iv) if (pd.notna(iv) and 0.05 <= float(iv) <= 3.0) else fallback_iv
+        g = bs_gamma(spot, float(row["strike"]), t_years, iv)
+        total_gex -= g * float(oi) * 100.0 * spot * spot * 0.01
+
+    return total_gex
+
+
+def estimate_gex_and_flip(proxy_price, calls_df, puts_df, target_exp, fallback_iv, ratio):
+    try:
+        exp_date = datetime.datetime.strptime(target_exp, "%Y-%m-%d").date()
+        today_utc = datetime.datetime.now(datetime.timezone.utc).date()
+        dte_days = max((exp_date - today_utc).days, 0.5)
+        t_years = dte_days / 365.0
+
+        spot_gex = compute_net_gex(proxy_price, calls_df, puts_df, t_years, fallback_iv)
+
+        # สแกนหาจุดตัดศูนย์ (Gamma Flip) ในกรอบ ±8% รอบราคาปัจจุบัน
+        steps = 64
+        low_s, high_s = proxy_price * 0.92, proxy_price * 1.08
+        step_size = (high_s - low_s) / steps
+        grid_prices = [low_s + i * step_size for i in range(steps + 1)]
+        grid_gex = [compute_net_gex(s, calls_df, puts_df, t_years, fallback_iv) for s in grid_prices]
+
+        crossings = []
+        for i in range(len(grid_gex) - 1):
+            g1, g2 = grid_gex[i], grid_gex[i + 1]
+            if g1 == 0:
+                crossings.append(grid_prices[i])
+            elif (g1 < 0 < g2) or (g1 > 0 > g2):
+                frac = abs(g1) / (abs(g1) + abs(g2))
+                crossings.append(grid_prices[i] + frac * step_size)
+
+        flip_fut = None
+        if crossings:
+            nearest_flip = min(crossings, key=lambda x: abs(x - proxy_price))
+            flip_fut = nearest_flip * ratio
+
+        return spot_gex, flip_fut
+    except Exception:
+        return None, None
+
+
 def get_last_two_closes(ticker):
     df = yf.download(ticker, period="5d", interval="1d", progress=False)
     if df.empty:
@@ -97,7 +193,6 @@ def fetch_macro_context():
 
 
 def fetch_usd_high_impact_news(bkk_tz):
-    """ดึงปฏิทินข่าวกล่องแดงสหรัฐฯ (High Impact) ของวันนี้และพรุ่งนี้ (เวลาไทย UTC+7)"""
     lines = ["=== USD HIGH-IMPACT NEWS (TODAY & TOMORROW, UTC+7) ===\n"]
     try:
         url = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
@@ -163,7 +258,6 @@ def calculate_max_pain(calls_df, puts_df):
 
 
 def select_best_weekly_expiry(proxy):
-    """เลือกวันหมดอายุภายใน 4 รอบแรกที่มี Total OI สูงสุด (มักเป็นสัญญา Weekly วันศุกร์)"""
     expiries = proxy.options[:4]
     best_exp = expiries[0]
     best_chain = None
@@ -185,10 +279,56 @@ def select_best_weekly_expiry(proxy):
     return best_exp, best_chain
 
 
-def fetch_futures_and_options(cfg):
+def build_oi_change_lines(symbol, target_exp, total_call_oi, total_put_oi, calls_mp, puts_mp, ratio, hist):
+    cur_calls = {
+        str(float(row["strike"])): int(row["openInterest"])
+        for _, row in calls_mp.iterrows()
+        if pd.notna(row["openInterest"]) and row["openInterest"] > 0
+    }
+    cur_puts = {
+        str(float(row["strike"])): int(row["openInterest"])
+        for _, row in puts_mp.iterrows()
+        if pd.notna(row["openInterest"]) and row["openInterest"] > 0
+    }
+
+    hist["current"][symbol] = {
+        "expiry": target_exp,
+        "call_oi": total_call_oi,
+        "put_oi": total_put_oi,
+        "calls": cur_calls,
+        "puts": cur_puts,
+    }
+
+    prev_data = hist.get("previous", {}).get(symbol)
+    prev_date = hist.get("prev_date")
+    if not prev_data or prev_data.get("expiry") != target_exp:
+        return "  - Daily OI Change: Baseline saved today (comparison active next trading day)\n"
+
+    d_call = total_call_oi - prev_data.get("call_oi", 0)
+    d_put = total_put_oi - prev_data.get("put_oi", 0)
+
+    prev_calls = prev_data.get("calls", {})
+    prev_puts = prev_data.get("puts", {})
+
+    call_diffs = [(float(k), v - prev_calls.get(k, 0)) for k, v in cur_calls.items()]
+    put_diffs = [(float(k), v - prev_puts.get(k, 0)) for k, v in cur_puts.items()]
+
+    top_call_add = max(call_diffs, key=lambda x: x[1]) if call_diffs else None
+    top_put_add = max(put_diffs, key=lambda x: x[1]) if put_diffs else None
+
+    extras = []
+    if top_call_add and top_call_add[1] > 0:
+        extras.append(f"Top Call Add: {top_call_add[0]*ratio:,.1f} ({top_call_add[1]:+,})")
+    if top_put_add and top_put_add[1] > 0:
+        extras.append(f"Top Put Add: {top_put_add[0]*ratio:,.1f} ({top_put_add[1]:+,})")
+
+    extra_str = f" | {' | '.join(extras)}" if extras else ""
+    return f"  - Daily OI Change (vs {prev_date}): Call {d_call:+,} | Put {d_put:+,}{extra_str}\n"
+
+
+def fetch_futures_and_options(symbol, cfg, hist):
     lines = []
     try:
-        # 1. ราคา Futures ล่าสุด
         fut_price, prev_close = get_last_two_closes(cfg["futures_ticker"])
         if fut_price is None:
             return "  - Futures Price: Data unavailable\n"
@@ -196,7 +336,6 @@ def fetch_futures_and_options(cfg):
         chg_pct = (chg / prev_close) * 100 if prev_close else 0.0
         lines.append(f"  - Last Futures Price: {fut_price:,.2f} ({chg:+.2f} / {chg_pct:+.2f}%)\n")
 
-        # 2. ดึง Options Chain จาก ETF ตัวแทน
         proxy = yf.Ticker(cfg["opt_proxy"])
         proxy_hist = proxy.history(period="5d")
         if proxy_hist.empty or not proxy.options:
@@ -210,12 +349,10 @@ def fetch_futures_and_options(cfg):
         calls = chain.calls.copy()
         puts = chain.puts.copy()
 
-        # กรองช่วง ±8% สำหรับคำนวณ Max Pain และ IV
         mp_low, mp_high = proxy_price * 0.92, proxy_price * 1.08
         calls_mp = calls[(calls["strike"] >= mp_low) & (calls["strike"] <= mp_high)].copy()
         puts_mp = puts[(puts["strike"] >= mp_low) & (puts["strike"] <= mp_high)].copy()
 
-        # คำนวณ ATM IV และ Wing Skew (OTM Put ~97% vs OTM Call ~103%)
         calls_mp["dist"] = (calls_mp["strike"] - proxy_price).abs()
         puts_mp["dist"] = (puts_mp["strike"] - proxy_price).abs()
         atm_c_iv = float(calls_mp.sort_values("dist").iloc[0]["impliedVolatility"]) if not calls_mp.empty else 0.0
@@ -228,24 +365,19 @@ def fetch_futures_and_options(cfg):
         call_wing_iv = float(otm_call_df.iloc[0]["impliedVolatility"]) if not otm_call_df.empty else atm_c_iv
         iv_skew = (put_wing_iv - call_wing_iv) * 100
 
-        # คำนวณ Daily Expected Move (1D) จาก ATM IV
         eff_iv = atm_iv if atm_iv > 0.01 else 0.20
         daily_1sd = fut_price * eff_iv * math.sqrt(1 / 252)
 
-        # กรอง Call Walls (เฉพาะแนวต้าน >= ราคาปัจจุบัน) และ Put Walls (เฉพาะแนวรับ <= ราคาปัจจุบัน)
         band_pct = min(max((1.5 * daily_1sd) / fut_price, 0.025), 0.05)
         dt_low, dt_high = proxy_price * (1 - band_pct), proxy_price * (1 + band_pct)
 
         calls_res = calls[(calls["strike"] >= proxy_price) & (calls["strike"] <= dt_high)].copy()
         puts_sup = puts[(puts["strike"] <= proxy_price) & (puts["strike"] >= dt_low)].copy()
-
-        # Fallback หากในกรอบแคบไม่มี Strike
         if calls_res.empty:
             calls_res = calls[calls["strike"] >= proxy_price].copy()
         if puts_sup.empty:
             puts_sup = puts[puts["strike"] <= proxy_price].copy()
 
-        # OI & Volume รวมทั้ง Expiry
         total_call_oi = int(calls["openInterest"].fillna(0).sum())
         total_put_oi = int(puts["openInterest"].fillna(0).sum())
         pc_oi_ratio = (total_put_oi / total_call_oi) if total_call_oi > 0 else 0.0
@@ -254,11 +386,12 @@ def fetch_futures_and_options(cfg):
         total_put_vol = int(puts["volume"].fillna(0).sum())
         pc_vol_ratio = (total_put_vol / total_call_vol) if total_call_vol > 0 else 0.0
 
-        # Max Pain (Price Magnet)
         mp_proxy = calculate_max_pain(calls_mp, puts_mp)
         mp_fut = (mp_proxy * ratio) if mp_proxy else None
 
-        # Top 3 Call Resistance & Put Support
+        # คำนวณ Estimated GEX & Gamma Flip
+        net_gex, flip_fut = estimate_gex_and_flip(proxy_price, calls_mp, puts_mp, target_exp, eff_iv, ratio)
+
         top_calls = calls_res.sort_values(by="openInterest", ascending=False).head(3)
         top_puts = puts_sup.sort_values(by="openInterest", ascending=False).head(3)
 
@@ -275,11 +408,17 @@ def fetch_futures_and_options(cfg):
 
         lines.append(f"  - Options Proxy ({cfg['opt_proxy']} @ {proxy_price:.2f} | Ratio {ratio:.2f}x) | Primary Expiry: {target_exp}\n")
         lines.append(f"  - ATM Implied Volatility (IV): {eff_iv * 100:.2f}% | Wing Skew (Put-Call): {iv_skew:+.2f}%\n")
+        if net_gex is not None:
+            regime = "POSITIVE (+GEX | Mean Reversion / Pinning)" if net_gex >= 0 else "NEGATIVE (-GEX | High Volatility / Trend)"
+            flip_str = f"{flip_fut:,.1f}" if flip_fut else "Outside ±8% range"
+            lines.append(f"  - Est. Dealer GEX (BS Model): ${net_gex/1e6:+,.2f}M per 1% | Regime: {regime}\n")
+            lines.append(f"  - Est. Gamma Flip Level (Futures Eq.): {flip_str}\n")
         lines.append("  - Options Expected Move (1D from IV):\n")
         lines.append(f"    * 1SD (±{daily_1sd:,.2f}): {fut_price - daily_1sd:,.2f} — {fut_price + daily_1sd:,.2f}\n")
         lines.append(f"    * 2SD (±{daily_1sd*2:,.2f}): {fut_price - daily_1sd*2:,.2f} — {fut_price + daily_1sd*2:,.2f}\n")
         lines.append(f"    * 3SD (±{daily_1sd*3:,.2f}): {fut_price - daily_1sd*3:,.2f} — {fut_price + daily_1sd*3:,.2f}\n")
         lines.append(f"  - Options Open Interest: Call OI {total_call_oi:,} | Put OI {total_put_oi:,} | P/C OI Ratio: {pc_oi_ratio:.2f}\n")
+        lines.append(build_oi_change_lines(symbol, target_exp, total_call_oi, total_put_oi, calls_mp, puts_mp, ratio, hist))
         lines.append(f"  - Options Intraday Volume: Call Vol {total_call_vol:,} | Put Vol {total_put_vol:,} | P/C Vol Ratio: {pc_vol_ratio:.2f}\n")
         if mp_fut:
             lines.append(f"  - Options Max Pain (Price Magnet): {mp_fut:,.1f}\n")
@@ -326,22 +465,28 @@ def fetch_cot(cfg):
 
 def main():
     bkk_tz = datetime.timezone(datetime.timedelta(hours=7))
-    now_bkk = datetime.datetime.now(bkk_tz).strftime("%Y-%m-%d %H:%M:%S UTC+7")
+    now_bkk = datetime.datetime.now(bkk_tz)
+    now_str = now_bkk.strftime("%Y-%m-%d %H:%M:%S UTC+7")
+    today_str = now_bkk.strftime("%Y-%m-%d")
+
+    hist = load_oi_history(today_str)
 
     output = [
-        "======================================================================",
-        "SMARTART INSTITUTIONAL DATA FEED v5 (MACRO + NEWS + OPTIONS + COT)",
-        f"Last Updated: {now_bkk}",
-        "======================================================================\n",
+        "========================================================================",
+        "SMARTART INSTITUTIONAL DATA FEED v6 (MACRO + NEWS + GEX + OI CHG + COT)",
+        f"Last Updated: {now_str}",
+        "========================================================================\n",
         fetch_macro_context(),
         fetch_usd_high_impact_news(bkk_tz),
     ]
 
     for symbol, cfg in ASSETS.items():
         output.append(f"=== {symbol} ({cfg['name']}) ===\n")
-        output.append(fetch_futures_and_options(cfg))
+        output.append(fetch_futures_and_options(symbol, cfg, hist))
         output.append(fetch_cot(cfg))
         output.append("\n")
+
+    save_oi_history(hist)
 
     with open("latest_data.txt", "w", encoding="utf-8") as f:
         f.writelines(output)
