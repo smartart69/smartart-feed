@@ -1,0 +1,21 @@
+====================================================SMARTART INSTITUTIONAL DATA FEED (COT & MARKET DATA)Last Updated: 2026-12-08 09:39:08 UTC+7====================================================
+=== GC (GOLD - COMMODITY EXCHANGE INC.) ===
+- COT Report Date: 2026-12-01 | Total Futures OI: 349,733
+- Managed Money Long: 120,824 (-2,058) | Short: 28,530 (+7,059)
+- Managed Money Net Position: +92,294 | Spread: 0
+
+=== ES (E-MINI S&P 500 - CHICAGO MERCANTILE EXCHANGE) ===
+- COT Report Date: 2026-12-01 | Total Futures OI: 2,093,279
+- Leveraged Funds Long: 181,845 (-27,984) | Short: 430,205 (-12,061)
+- Leveraged Funds Net Position: -248,360 | Spread: 54,705
+
+=== NQ (NASDAQ MINI - CHICAGO MERCANTILE EXCHANGE) ===
+- COT Report Date: 2026-12-01 | Total Futures OI: 311,327
+- Leveraged Funds Long: 52,709 (-5,327) | Short: 70,770 (+3,797)
+- Leveraged Funds Net Position: -18,061 | Spread: 8,441
+
+=== YM (DJIA Consolidated - CHICAGO BOARD OF TRADE) ===
+- COT Report Date: 2026-12-01 | Total Futures OI: 87,978
+- Leveraged Funds Long: 10,854 (+1,033) | Short: 9,564 (+4,003)
+- Leveraged Funds Net Position: +1,290 | Spread: 1,940
+
