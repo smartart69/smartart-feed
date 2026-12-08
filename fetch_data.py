@@ -94,6 +94,10 @@ def save_oi_history(hist):
         json.dump(hist, f, indent=2)
 
 
+def clean_zero(val, eps=0.005):
+    return 0.0 if abs(val) < eps else val
+
+
 def bs_gamma(spot, strike, t_years, iv, r=RISK_FREE_RATE):
     if spot <= 0 or strike <= 0 or t_years <= 0 or iv <= 0.005:
         return 0.0
@@ -136,7 +140,6 @@ def estimate_gex_and_flip(proxy_price, calls_df, puts_df, target_exp, fallback_i
 
         spot_gex = compute_net_gex(proxy_price, calls_df, puts_df, t_years, fallback_iv)
 
-        # สแกนหาจุดตัดศูนย์ (Gamma Flip) ในกรอบ ±8% รอบราคาปัจจุบัน
         steps = 64
         low_s, high_s = proxy_price * 0.92, proxy_price * 1.08
         step_size = (high_s - low_s) / steps
@@ -182,8 +185,8 @@ def fetch_macro_context():
             if last_p is None:
                 lines.append(f"  - {label}: Unavailable\n")
                 continue
-            chg = last_p - prev_p
-            chg_pct = (chg / prev_p) * 100 if prev_p else 0.0
+            chg = clean_zero(last_p - prev_p, 0.005)
+            chg_pct = clean_zero((chg / prev_p) * 100 if prev_p else 0.0, 0.005)
             u = cfg["unit"]
             lines.append(f"  - {label}: {last_p:,.2f}{u} ({chg:+.2f}{u} / {chg_pct:+.2f}%)\n")
         except Exception as e:
@@ -258,24 +261,42 @@ def calculate_max_pain(calls_df, puts_df):
 
 
 def select_best_weekly_expiry(proxy):
-    expiries = proxy.options[:4]
-    best_exp = expiries[0]
-    best_chain = None
-    best_oi = -1
+    """
+    เลือกวันหมดอายุที่มี Open Interest จริง (ไม่เลือก expiry ที่ OI รวมเป็น 0)
+    โดยพิจารณา 8 วันหมดอายุแรกที่ใกล้ที่สุด และเลือกตัวที่มี OI สูงสุด (ถ้าใกล้วันหมดอายุมาก ให้เลือกตัวที่ OI สูงเด่น)
+    """
+    expiries = list(getattr(proxy, "options", []) or [])[:8]
+    if not expiries:
+        return None, None
 
-    for exp in expiries:
+    best_exp = None
+    best_chain = None
+    best_score = -1.0
+
+    for idx, exp in enumerate(expiries):
         try:
             ch = proxy.option_chain(exp)
-            total_oi = int(ch.calls["openInterest"].fillna(0).sum() + ch.puts["openInterest"].fillna(0).sum())
-            if total_oi > best_oi:
-                best_oi = total_oi
+            calls = getattr(ch, "calls", None)
+            puts = getattr(ch, "puts", None)
+            if calls is None or puts is None or calls.empty or puts.empty:
+                continue
+
+            c_oi = float(calls["openInterest"].fillna(0).sum())
+            p_oi = float(puts["openInterest"].fillna(0).sum())
+            total_oi = c_oi + p_oi
+            if total_oi <= 0:
+                continue
+
+            # ให้คะแนนจาก OI รวมและถ่วงน้ำหนักเล็กน้อยให้ไม่ไกลเกินไป
+            proximity_weight = 1.0 / (1.0 + 0.15 * idx)
+            score = total_oi * proximity_weight
+            if score > best_score:
+                best_score = score
                 best_exp = exp
                 best_chain = ch
         except Exception:
             continue
 
-    if best_chain is None:
-        best_chain = proxy.option_chain(best_exp)
     return best_exp, best_chain
 
 
@@ -332,13 +353,13 @@ def fetch_futures_and_options(symbol, cfg, hist):
         fut_price, prev_close = get_last_two_closes(cfg["futures_ticker"])
         if fut_price is None:
             return "  - Futures Price: Data unavailable\n"
-        chg = fut_price - prev_close
-        chg_pct = (chg / prev_close) * 100 if prev_close else 0.0
+        chg = clean_zero(fut_price - prev_close, 0.005)
+        chg_pct = clean_zero((chg / prev_close) * 100 if prev_close else 0.0, 0.005)
         lines.append(f"  - Last Futures Price: {fut_price:,.2f} ({chg:+.2f} / {chg_pct:+.2f}%)\n")
 
         proxy = yf.Ticker(cfg["opt_proxy"])
         proxy_hist = proxy.history(period="5d")
-        if proxy_hist.empty or not proxy.options:
+        if proxy_hist.empty or not getattr(proxy, "options", None):
             lines.append("  - Options Data: Unavailable\n")
             return "".join(lines)
 
@@ -346,8 +367,20 @@ def fetch_futures_and_options(symbol, cfg, hist):
         ratio = fut_price / proxy_price
 
         target_exp, chain = select_best_weekly_expiry(proxy)
+        if not target_exp or chain is None:
+            lines.append(f"  - Options Proxy ({cfg['opt_proxy']} @ {proxy_price:.2f} | Ratio {ratio:.2f}x) | Primary Expiry: N/A\n")
+            lines.append("  - Options Chain Status: Unavailable / Zero OI across expiries (skipped synthetic IV/GEX)\n")
+            return "".join(lines)
+
         calls = chain.calls.copy()
         puts = chain.puts.copy()
+
+        total_call_oi = int(calls["openInterest"].fillna(0).sum())
+        total_put_oi = int(puts["openInterest"].fillna(0).sum())
+        if (total_call_oi + total_put_oi) <= 0:
+            lines.append(f"  - Options Proxy ({cfg['opt_proxy']} @ {proxy_price:.2f} | Ratio {ratio:.2f}x) | Primary Expiry: {target_exp}\n")
+            lines.append("  - Options Chain Status: Zero Open Interest (skipped synthetic IV/GEX)\n")
+            return "".join(lines)
 
         mp_low, mp_high = proxy_price * 0.92, proxy_price * 1.08
         calls_mp = calls[(calls["strike"] >= mp_low) & (calls["strike"] <= mp_high)].copy()
@@ -355,17 +388,22 @@ def fetch_futures_and_options(symbol, cfg, hist):
 
         calls_mp["dist"] = (calls_mp["strike"] - proxy_price).abs()
         puts_mp["dist"] = (puts_mp["strike"] - proxy_price).abs()
-        atm_c_iv = float(calls_mp.sort_values("dist").iloc[0]["impliedVolatility"]) if not calls_mp.empty else 0.0
-        atm_p_iv = float(puts_mp.sort_values("dist").iloc[0]["impliedVolatility"]) if not puts_mp.empty else 0.0
+
+        valid_c = calls_mp[calls_mp["impliedVolatility"].fillna(0) > 0.01].sort_values("dist")
+        valid_p = puts_mp[puts_mp["impliedVolatility"].fillna(0) > 0.01].sort_values("dist")
+
+        atm_c_iv = float(valid_c.iloc[0]["impliedVolatility"]) if not valid_c.empty else 0.0
+        atm_p_iv = float(valid_p.iloc[0]["impliedVolatility"]) if not valid_p.empty else 0.0
         atm_iv = (atm_c_iv + atm_p_iv) / 2 if (atm_c_iv > 0 and atm_p_iv > 0) else max(atm_c_iv, atm_p_iv)
 
-        otm_put_df = puts_mp[puts_mp["strike"] <= proxy_price * 0.97].sort_values("strike", ascending=False)
-        otm_call_df = calls_mp[calls_mp["strike"] >= proxy_price * 1.03].sort_values("strike", ascending=True)
+        otm_put_df = puts_mp[(puts_mp["strike"] <= proxy_price * 0.97) & (puts_mp["impliedVolatility"].fillna(0) > 0.01)].sort_values("strike", ascending=False)
+        otm_call_df = calls_mp[(calls_mp["strike"] >= proxy_price * 1.03) & (calls_mp["impliedVolatility"].fillna(0) > 0.01)].sort_values("strike", ascending=True)
         put_wing_iv = float(otm_put_df.iloc[0]["impliedVolatility"]) if not otm_put_df.empty else atm_p_iv
         call_wing_iv = float(otm_call_df.iloc[0]["impliedVolatility"]) if not otm_call_df.empty else atm_c_iv
-        iv_skew = (put_wing_iv - call_wing_iv) * 100
+        iv_skew = clean_zero((put_wing_iv - call_wing_iv) * 100, 0.005) if (atm_iv > 0) else 0.0
 
-        eff_iv = atm_iv if atm_iv > 0.01 else 0.20
+        has_real_iv = atm_iv > 0.01
+        eff_iv = atm_iv if has_real_iv else 0.25
         daily_1sd = fut_price * eff_iv * math.sqrt(1 / 252)
 
         band_pct = min(max((1.5 * daily_1sd) / fut_price, 0.025), 0.05)
@@ -378,8 +416,6 @@ def fetch_futures_and_options(symbol, cfg, hist):
         if puts_sup.empty:
             puts_sup = puts[puts["strike"] <= proxy_price].copy()
 
-        total_call_oi = int(calls["openInterest"].fillna(0).sum())
-        total_put_oi = int(puts["openInterest"].fillna(0).sum())
         pc_oi_ratio = (total_put_oi / total_call_oi) if total_call_oi > 0 else 0.0
 
         total_call_vol = int(calls["volume"].fillna(0).sum())
@@ -389,7 +425,6 @@ def fetch_futures_and_options(symbol, cfg, hist):
         mp_proxy = calculate_max_pain(calls_mp, puts_mp)
         mp_fut = (mp_proxy * ratio) if mp_proxy else None
 
-        # คำนวณ Estimated GEX & Gamma Flip
         net_gex, flip_fut = estimate_gex_and_flip(proxy_price, calls_mp, puts_mp, target_exp, eff_iv, ratio)
 
         top_calls = calls_res.sort_values(by="openInterest", ascending=False).head(3)
@@ -406,12 +441,19 @@ def fetch_futures_and_options(symbol, cfg, hist):
             if pd.notna(row["openInterest"]) and row["openInterest"] > 0
         ]
 
+        iv_label = f"{eff_iv * 100:.2f}%" if has_real_iv else f"~{eff_iv * 100:.2f}% (Est.)"
         lines.append(f"  - Options Proxy ({cfg['opt_proxy']} @ {proxy_price:.2f} | Ratio {ratio:.2f}x) | Primary Expiry: {target_exp}\n")
-        lines.append(f"  - ATM Implied Volatility (IV): {eff_iv * 100:.2f}% | Wing Skew (Put-Call): {iv_skew:+.2f}%\n")
+        lines.append(f"  - ATM Implied Volatility (IV): {iv_label} | Wing Skew (Put-Call): {iv_skew:+.2f}%\n")
         if net_gex is not None:
-            regime = "POSITIVE (+GEX | Mean Reversion / Pinning)" if net_gex >= 0 else "NEGATIVE (-GEX | High Volatility / Trend)"
+            gex_m = clean_zero(net_gex / 1e6, 0.005)
+            if gex_m > 0:
+                regime = "POSITIVE (+GEX | Mean Reversion / Pinning)"
+            elif gex_m < 0:
+                regime = "NEGATIVE (-GEX | High Volatility / Trend)"
+            else:
+                regime = "NEUTRAL (0.00M / Flat GEX)"
             flip_str = f"{flip_fut:,.1f}" if flip_fut else "Outside ±8% range"
-            lines.append(f"  - Est. Dealer GEX (BS Model): ${net_gex/1e6:+,.2f}M per 1% | Regime: {regime}\n")
+            lines.append(f"  - Est. Dealer GEX (BS Model): ${gex_m:+,.2f}M per 1% | Regime: {regime}\n")
             lines.append(f"  - Est. Gamma Flip Level (Futures Eq.): {flip_str}\n")
         lines.append("  - Options Expected Move (1D from IV):\n")
         lines.append(f"    * 1SD (±{daily_1sd:,.2f}): {fut_price - daily_1sd:,.2f} — {fut_price + daily_1sd:,.2f}\n")
