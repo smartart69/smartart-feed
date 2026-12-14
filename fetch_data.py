@@ -3,6 +3,7 @@ import json
 import math
 import os
 import time
+from zoneinfo import ZoneInfo
 import requests
 import pandas as pd
 import yfinance as yf
@@ -11,8 +12,11 @@ HISTORY_FILE = "oi_history.json"
 CACHE_FILE = "options_cache.json"
 HISTORY_VERSION = 2
 RISK_FREE_RATE = 0.045
-N_EXPIRIES = 6                # จำนวน expiry ที่ดึงมาคำนวณ GEX / เก็บ snapshot OI
-PRIMARY_CANDIDATES = 4        # เลือก Primary Expiry จาก 4 expiry แรก (ใกล้สุด) ก่อน หากว่างทั้งหมดจึงดูรอบถัดไป
+NY_TZ = ZoneInfo("America/New_York")
+N_EXPIRIES = 6                # จำนวน expiry ขั้นต่ำที่ดึงมาคำนวณ GEX / เก็บ snapshot OI
+PRIMARY_WINDOW_DAYS = 8       # [FIX] Primary Expiry = expiry ที่ OI สูงสุดภายใน 8 วันข้างหน้า (ครอบคลุม OPEX วันศุกร์เสมอ)
+MIN_IV_DTE_DAYS = 0.75        # [FIX] expiry ที่ใช้หา ATM IV / Skew ต้องเหลืออายุ >= ~1 วัน (ไม่ใช้ 0DTE)
+MIN_T_YEARS = 1.0 / (365 * 24)  # อายุขั้นต่ำ 1 ชั่วโมง กัน gamma พุ่งเป็นอนันต์ใกล้หมดอายุ
 CHAIN_DELAY_SEC = 0.1         # หน่วงสั้นๆ ลดโอกาสโดน Yahoo Finance rate limit
 CACHE_MAX_AGE_HOURS = 72
 IV_MIN, IV_MAX = 0.065, 3.0   # IV ที่ถือว่าใช้ได้ (กรอง NaN / 0.03125 / 0.0625 dummy IV ของ yfinance)
@@ -86,6 +90,23 @@ ASSETS = {
 
 
 # ----------------------------------------------------------------------------
+# EXPIRY TIME HELPERS [FIX]
+# ----------------------------------------------------------------------------
+def expiry_close_utc(exp_str):
+    """เวลาหมดอายุ Options สหรัฐฯ = 16:00 New York ของวัน expiry (คิด DST ให้อัตโนมัติ)"""
+    d = datetime.date.fromisoformat(exp_str)
+    return datetime.datetime(d.year, d.month, d.day, 16, 0, tzinfo=NY_TZ).astimezone(datetime.timezone.utc)
+
+
+def years_to_expiry(exp_str, now_utc):
+    return (expiry_close_utc(exp_str) - now_utc).total_seconds() / (365.0 * 86400.0)
+
+
+def days_to_expiry(exp_str, now_utc):
+    return years_to_expiry(exp_str, now_utc) * 365.0
+
+
+# ----------------------------------------------------------------------------
 # OI HISTORY (v2)
 # ----------------------------------------------------------------------------
 def _empty_history():
@@ -150,7 +171,7 @@ def get_fresh_cache(cache_store, symbol, now_dt):
         return None
     try:
         age_h = (now_dt - datetime.datetime.fromisoformat(c["ts"])).total_seconds() / 3600.0
-        expired = datetime.date.fromisoformat(c["expiry"]) < now_dt.astimezone(datetime.timezone.utc).date()
+        expired = years_to_expiry(c["expiry"], now_dt.astimezone(datetime.timezone.utc)) <= 0
         if age_h < 0 or age_h > CACHE_MAX_AGE_HOURS or expired or float(c.get("atm_iv", 0)) < IV_MIN:
             return None
         return {**c, "age_h": age_h}
@@ -203,7 +224,11 @@ def update_snapshot(hist, symbol, exp, snap):
     if cur is None:
         entry["current"] = snap
     elif cur["calls"] != snap["calls"] or cur["puts"] != snap["puts"]:
-        entry["previous"] = cur
+        # [FIX] เลื่อน baseline (previous) เฉพาะเมื่อเป็นวันใหม่เท่านั้น
+        # เดิม: OI ที่ขยับระหว่างวัน (หลายรอบรันในวันเดียว) ทำให้ previous กลายเป็น snapshot ของวันเดียวกัน
+        #       -> ได้ "snapshot 2026-12-14 -> 2026-12-14" และเสีย baseline ของวันก่อนหน้า
+        if cur.get("seen") != snap["seen"]:
+            entry["previous"] = cur
         entry["current"] = snap
     return entry
 
@@ -212,7 +237,8 @@ def build_oi_change_lines(entry, ratio, low_strike, high_strike, today_str):
     if not entry or not entry.get("current"):
         return "  - Daily OI Change: N/A (no valid OI snapshot)\n"
     cur, prev = entry["current"], entry["previous"]
-    if not prev:
+    # [FIX] กันข้อมูลเสียที่ค้างในไฟล์ history เดิม (previous กับ current เป็นวันเดียวกัน)
+    if not prev or prev.get("seen") == cur.get("seen"):
         return "  - Daily OI Change: Baseline saved (comparison active once provider OI refreshes)\n"
 
     d_call = cur["call_oi"] - prev["call_oi"]
@@ -273,20 +299,22 @@ def compute_net_gex(spot, calls_df, puts_df, t_years, fallback_iv):
     return _side_gex(spot, calls_df, t_years, fallback_iv) - _side_gex(spot, puts_df, t_years, fallback_iv)
 
 
-def estimate_gex_and_flip(proxy_price, chains, fallback_iv, ratio, low_s, high_s):
+def estimate_gex_and_flip(proxy_price, chains, fallback_iv, ratio, low_s, high_s, now_utc):
     try:
-        today_utc = datetime.datetime.now(datetime.timezone.utc).date()
         slices = []
         for exp, ch in chains.items():
-            exp_date = datetime.datetime.strptime(exp, "%Y-%m-%d").date()
-            dte_days = max((exp_date - today_utc).days, 0.5)
+            # [FIX] อายุคงเหลือจริงถึง 16:00 NY (เดิมปัดเป็นจำนวนวันเต็ม และ 0DTE ถูกตั้งเป็น 0.5 วันตายตัว)
+            t_years = years_to_expiry(exp, now_utc)
+            if t_years <= 0:
+                continue  # หมดอายุแล้ว (เช่น หลัง 16:00 NY แต่ยังไม่ข้ามวัน UTC)
+            t_years = max(t_years, MIN_T_YEARS)
             calls = ch.calls[(ch.calls["strike"] >= low_s) & (ch.calls["strike"] <= high_s)]
             puts = ch.puts[(ch.puts["strike"] >= low_s) & (ch.puts["strike"] <= high_s)]
             c_oi = float(calls["openInterest"].fillna(0).sum()) if (not calls.empty and "openInterest" in calls) else 0.0
             p_oi = float(puts["openInterest"].fillna(0).sum()) if (not puts.empty and "openInterest" in puts) else 0.0
             if (c_oi + p_oi) <= 0:
                 continue
-            slices.append((dte_days / 365.0, calls, puts))
+            slices.append((t_years, calls, puts))
 
         if not slices:
             return None, None, 0
@@ -366,7 +394,11 @@ def fetch_macro_context():
             chg = last_p - prev_p
             chg_pct = (chg / prev_p) * 100 if prev_p else 0.0
             u = cfg["unit"]
-            lines.append(f"  - {label}: {last_p:.2f}{u} ({chg:+.2f}{u} / {chg_pct:+.2f}%)\n")
+            if u == "%":
+                # [FIX] yield เปลี่ยนแปลงแสดงเป็น basis point (เดิม "+0.01%" อ่านสับสนกับ % change)
+                lines.append(f"  - {label}: {last_p:.2f}% ({chg * 100:+.1f}bp / {chg_pct:+.2f}%)\n")
+            else:
+                lines.append(f"  - {label}: {last_p:.2f}{u} ({chg:+.2f}{u} / {chg_pct:+.2f}%)\n")
         except Exception as e:
             lines.append(f"  - {label}: Error ({e})\n")
     lines.append("\n")
@@ -449,9 +481,19 @@ def calculate_max_pain(calls_df, puts_df):
     return max_pain_strike
 
 
-def load_chains(proxy):
+def load_chains(proxy, now_utc):
+    # [FIX] ตัด expiry ที่หมดอายุแล้วออก และโหลดให้ครอบคลุมทุก expiry ภายใน PRIMARY_WINDOW_DAYS
+    # เดิม: SPY/QQQ มี expiry ทุกวัน 4-6 ตัวแรกจึงเป็นแค่ daily ของสัปดาห์นี้ และพลาด OPEX ใหญ่วันศุกร์
+    live = []
+    for e in list(getattr(proxy, "options", []) or []):
+        try:
+            if years_to_expiry(e, now_utc) > 0:
+                live.append(e)
+        except ValueError:
+            continue
+    in_window = [e for e in live if days_to_expiry(e, now_utc) <= PRIMARY_WINDOW_DAYS]
+    expiries = live[:max(N_EXPIRIES, len(in_window))]
     chains = {}
-    expiries = list(getattr(proxy, "options", []) or [])[:N_EXPIRIES]
     for idx, exp in enumerate(expiries):
         try:
             chains[exp] = proxy.option_chain(exp)
@@ -462,32 +504,52 @@ def load_chains(proxy):
     return chains
 
 
-def select_best_weekly_expiry(chains):
-    all_exps = list(chains.keys())
-    near_exps = all_exps[:PRIMARY_CANDIDATES]
-    far_exps = all_exps[PRIMARY_CANDIDATES:]
+def _chain_total_oi(ch):
+    try:
+        c_oi = int(ch.calls["openInterest"].fillna(0).sum()) if "openInterest" in ch.calls else 0
+        p_oi = int(ch.puts["openInterest"].fillna(0).sum()) if "openInterest" in ch.puts else 0
+        return c_oi + p_oi
+    except Exception:
+        return 0
 
-    def _pick(exp_list):
-        best_exp, best_oi = None, -1
-        for exp in exp_list:
-            ch = chains[exp]
-            try:
-                c_oi = int(ch.calls["openInterest"].fillna(0).sum()) if "openInterest" in ch.calls else 0
-                p_oi = int(ch.puts["openInterest"].fillna(0).sum()) if "openInterest" in ch.puts else 0
-                total_oi = c_oi + p_oi
-            except Exception:
-                continue
-            if total_oi > best_oi:
-                best_oi = total_oi
-                best_exp = exp
-        return best_exp, best_oi
 
-    best_exp, best_oi = _pick(near_exps)
-    if best_oi <= 0 and far_exps:
-        far_exp, far_oi = _pick(far_exps)
-        if far_oi > 0:
-            return far_exp
-    return best_exp
+def select_primary_expiry(chains, now_utc):
+    """[FIX] เลือก expiry ที่ OI สูงสุดภายใน PRIMARY_WINDOW_DAYS (ปกติคือ OPEX รายสัปดาห์/รายเดือน)
+    ถ้าในช่วงนั้นไม่มี OI เลย จึงดู expiry ที่ไกลกว่า"""
+    near = [e for e in chains if days_to_expiry(e, now_utc) <= PRIMARY_WINDOW_DAYS]
+    far = [e for e in chains if e not in near]
+    for group in (near, far):
+        best = max(group, key=lambda e: _chain_total_oi(chains[e]), default=None)
+        if best is not None and _chain_total_oi(chains[best]) > 0:
+            return best
+    return None
+
+
+def select_iv_expiry(chains, now_utc):
+    """[FIX] expiry สำหรับ ATM IV / Skew / Expected Move: ตัวใกล้สุดที่เหลืออายุ >= MIN_IV_DTE_DAYS
+    (IV ของ 0DTE แกว่งแรงระหว่างวันและไม่สะท้อนความผันผวน 1 วันเต็ม)"""
+    for e in chains:
+        if days_to_expiry(e, now_utc) >= MIN_IV_DTE_DAYS:
+            return e
+    return next(iter(chains), None)
+
+
+def synced_ratio(fut_ticker, proxy, fallback_fut, fallback_proxy):
+    """[FIX] อัตราส่วน Futures/ETF จากราคา ณ เวลาเดียวกัน
+    เดิม: ใช้ Futures ล่าสุด / ETF ปิดล่าสุด ช่วงเอเชีย-ลอนดอน ETF ปิดแต่ Futures ยังวิ่ง
+          -> ratio ไหลตามราคา Futures และ Walls / Max Pain / Flip ทุกระดับเลื่อนตามไปด้วย"""
+    try:
+        p = proxy.history(period="5d", interval="5m")["Close"].dropna()
+        f = yf.Ticker(fut_ticker).history(period="5d", interval="5m")["Close"].dropna()
+        if p.empty or f.empty:
+            raise ValueError("no intraday bars")
+        ts = p.index[-1]
+        f_at = f[f.index <= ts]
+        if f_at.empty:
+            raise ValueError("no futures bar at proxy timestamp")
+        return float(f_at.iloc[-1]) / float(p.iloc[-1]), ts
+    except Exception:
+        return fallback_fut / fallback_proxy, None
 
 
 def valid_iv_rows(df):
@@ -531,26 +593,31 @@ def fetch_futures_and_options(symbol, cfg, hist, cache_store, today_str, now_dt)
             lines.append("  - Options Data: Unavailable\n")
             return "".join(lines)
 
+        now_utc = now_dt.astimezone(datetime.timezone.utc)
         proxy_price = float(proxy_hist["Close"].dropna().iloc[-1])
-        ratio = fut_price / proxy_price
+        ratio, ratio_ts = synced_ratio(cfg["futures_ticker"], proxy, fut_price, proxy_price)
 
-        chains = load_chains(proxy)
+        chains = load_chains(proxy, now_utc)
         if not chains:
             lines.append("  - Options Data: Unavailable (no option chains loaded)\n")
             return "".join(lines)
 
-        target_exp = select_best_weekly_expiry(chains)
+        target_exp = select_primary_expiry(chains, now_utc)
         if target_exp is None:
             lines.append("  - Options Data: Unavailable (no readable open interest in any expiry)\n")
             return "".join(lines)
+        iv_exp = select_iv_expiry(chains, now_utc) or target_exp
 
         chain = chains[target_exp]
         calls = chain.calls.copy()
         puts = chain.puts.copy()
 
         mp_low, mp_high = proxy_price * 0.92, proxy_price * 1.08
-        calls_mp = calls[(calls["strike"] >= mp_low) & (calls["strike"] <= mp_high)].copy()
-        puts_mp = puts[(puts["strike"] >= mp_low) & (puts["strike"] <= mp_high)].copy()
+
+        iv_chain = chains[iv_exp]
+        iv_calls, iv_puts = iv_chain.calls, iv_chain.puts
+        calls_mp = iv_calls[(iv_calls["strike"] >= mp_low) & (iv_calls["strike"] <= mp_high)].copy()
+        puts_mp = iv_puts[(iv_puts["strike"] >= mp_low) & (iv_puts["strike"] <= mp_high)].copy()
 
         calls_iv = valid_iv_rows(calls_mp)
         puts_iv = valid_iv_rows(puts_mp)
@@ -607,7 +674,7 @@ def fetch_futures_and_options(symbol, cfg, hist, cache_store, today_str, now_dt)
                 mp_fut = None
 
             if has_iv:
-                net_gex, flip_fut, n_exp = estimate_gex_and_flip(proxy_price, chains, eff_iv, ratio, mp_low, mp_high)
+                net_gex, flip_fut, n_exp = estimate_gex_and_flip(proxy_price, chains, eff_iv, ratio, mp_low, mp_high, now_utc)
 
             for exp, ch in chains.items():
                 update_snapshot(hist, symbol, exp, build_snapshot(ch, today_str))
@@ -629,12 +696,19 @@ def fetch_futures_and_options(symbol, cfg, hist, cache_store, today_str, now_dt)
                 if pd.notna(row["openInterest"]) and row["openInterest"] > 0
             ]
 
-        lines.append(f"  - Options Proxy ({cfg['opt_proxy']} @ {proxy_price:.2f} | Ratio {ratio:.2f}x) | Primary Expiry: {target_exp}\n")
+        if ratio_ts is not None:
+            ratio_tag = f"synced @ {ratio_ts.astimezone(NY_TZ).strftime('%m-%d %H:%M')} NY"
+        else:
+            ratio_tag = "unsynced: live futures / last ETF close"
+        lines.append(
+            f"  - Options Proxy ({cfg['opt_proxy']} @ {proxy_price:.2f} | Ratio {ratio:.2f}x, {ratio_tag}) "
+            f"| Primary Expiry (max OI <= {PRIMARY_WINDOW_DAYS}d): {target_exp}\n"
+        )
 
         iv_line = None
         if has_iv:
             skew_str = f"{iv_skew:+.2f}%" if iv_skew is not None else "N/A"
-            iv_line = f"  - ATM Implied Volatility (IV): {eff_iv * 100:.2f}% | Wing Skew (Put-Call): {skew_str}\n"
+            iv_line = f"  - ATM Implied Volatility (IV, expiry {iv_exp}): {eff_iv * 100:.2f}% | Wing Skew (Put-Call): {skew_str}\n"
             lines.append(iv_line)
         elif iv_source == "cached":
             lines.append(
@@ -691,11 +765,11 @@ def fetch_futures_and_options(symbol, cfg, hist, cache_store, today_str, now_dt)
 
         oi_line = maxpain_line = call_walls_line = put_walls_line = None
         if oi_ok:
-            oi_line = f"  - Options Open Interest: Call OI {total_call_oi:,} | Put OI {total_put_oi:,} | P/C OI Ratio: {pc_oi_ratio:.2f}\n"
+            oi_line = f"  - Options Open Interest (expiry {target_exp} only): Call OI {total_call_oi:,} | Put OI {total_put_oi:,} | P/C OI Ratio: {pc_oi_ratio:.2f}\n"
             lines.append(oi_line)
         if entry is not None:
             lines.append(build_oi_change_lines(entry, ratio, mp_low, mp_high, today_str))
-        lines.append(f"  - Options Intraday Volume: Call Vol {total_call_vol:,} | Put Vol {total_put_vol:,} | P/C Vol Ratio: {pc_vol_ratio:.2f}\n")
+        lines.append(f"  - Options Volume (expiry {target_exp} only, latest session): Call Vol {total_call_vol:,} | Put Vol {total_put_vol:,} | P/C Vol Ratio: {pc_vol_ratio:.2f}\n")
         if oi_ok:
             if mp_fut is not None:
                 maxpain_line = f"  - Options Max Pain (Price Magnet, full chain {target_exp}): {mp_fut:.1f}\n"
