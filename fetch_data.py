@@ -227,7 +227,8 @@ def update_snapshot(hist, symbol, exp, snap):
         # [FIX] เลื่อน baseline (previous) เฉพาะเมื่อเป็นวันใหม่เท่านั้น
         # เดิม: OI ที่ขยับระหว่างวัน (หลายรอบรันในวันเดียว) ทำให้ previous กลายเป็น snapshot ของวันเดียวกัน
         #       -> ได้ "snapshot 2026-12-14 -> 2026-12-14" และเสีย baseline ของวันก่อนหน้า
-        if cur.get("seen") != snap["seen"]:
+        # [FIX2] ใช้ ">" (วันที่ ISO เทียบเป็น string ได้) กันกรณี seen ในไฟล์เดิมเป็นวันที่ไทยซึ่งล้ำหน้าวันที่ NY
+        if snap["seen"] > (cur.get("seen") or ""):
             entry["previous"] = cur
         entry["current"] = snap
     return entry
@@ -843,7 +844,10 @@ def main():
     bkk_tz = datetime.timezone(datetime.timedelta(hours=7))
     now_bkk = datetime.datetime.now(bkk_tz)
     now_str = now_bkk.strftime("%Y-%m-%d %H:%M:%S UTC+7")
-    today_str = now_bkk.strftime("%Y-%m-%d")
+    # [FIX2] วันของ snapshot OI ใช้วันที่ New York (วันเทรดสหรัฐฯ) ไม่ใช่วันที่ไทย
+    # เดิม: เที่ยงคืนไทย (= เที่ยงวัน NY) วันที่เปลี่ยนกลาง session -> OI ที่ขยับเล็กน้อยระหว่างวันถูกนับเป็น "วันใหม่"
+    #       และ baseline ของวันก่อนหายไป (เห็นใน NQ: snapshot 2026-12-14 -> 2026-12-15, Call -81)
+    today_str = datetime.datetime.now(NY_TZ).strftime("%Y-%m-%d")
 
     hist = load_oi_history()
     prune_history(hist, datetime.datetime.now(datetime.timezone.utc).date())
