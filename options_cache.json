@@ -1,58 +1,58 @@
 {
   "YM": {
-    "ts": "2026-12-17T02:14:22.921165+07:00",
+    "ts": "2026-12-17T03:00:46.820505+07:00",
     "expiry": "2026-12-18",
-    "atm_iv": 0.21118952880859373,
-    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-18): 21.12% | Wing Skew (Put-Call): +6.62%\n",
-    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-278.76M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)\n",
+    "atm_iv": 0.20099675964355468,
+    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-18): 20.10% | Wing Skew (Put-Call): +7.28%\n",
+    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-279.30M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)\n",
     "flip": "  - Est. Gamma Flip Level (Futures Eq.): Outside ±8% range\n",
     "oi": [
       "  - Options Open Interest (expiry 2026-12-18 only): Call OI 85,593 | Put OI 78,471 | P/C OI Ratio: 0.92\n",
-      "  - Options Max Pain (Price Magnet, full chain 2026-12-18): 50360.4\n",
-      "  - Call Walls / Resistance (+2.5%): 49554.6 (2,234), 49353.2 (817), 48849.6 (693)\n",
-      "  - Put Walls / Support (-2.5%): 47338.8 (2,820), 47842.4 (2,328), 48346.0 (937)\n"
+      "  - Options Max Pain (Price Magnet, full chain 2026-12-18): 50333.5\n",
+      "  - Call Walls / Resistance (+2.5%): 49528.1 (2,234), 49326.8 (817), 48823.5 (693)\n",
+      "  - Put Walls / Support (-2.5%): 47313.5 (2,820), 47816.8 (2,328), 48320.1 (937)\n"
     ]
   },
   "GC": {
-    "ts": "2026-12-17T02:14:22.921165+07:00",
+    "ts": "2026-12-17T03:00:46.820505+07:00",
     "expiry": "2026-12-18",
-    "atm_iv": 0.21936815795898437,
-    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-17): 21.94% | Wing Skew (Put-Call): +6.93%\n",
-    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-182.25M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)\n",
-    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 3727.9\n",
+    "atm_iv": 0.21595022338867187,
+    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-17): 21.60% | Wing Skew (Put-Call): +5.91%\n",
+    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-191.94M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)\n",
+    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 3752.0\n",
     "oi": [
       "  - Options Open Interest (expiry 2026-12-18 only): Call OI 802,313 | Put OI 179,393 | P/C OI Ratio: 0.22\n",
-      "  - Options Max Pain (Price Magnet, full chain 2026-12-18): 3831.3\n",
-      "  - Call Walls / Resistance (+2.5%): 3721.8 (6,050), 3743.7 (3,016), 3667.1 (1,253)\n",
-      "  - Put Walls / Support (-2.5%): 3612.4 (6,950), 3568.6 (1,483), 3601.4 (1,117)\n"
+      "  - Options Max Pain (Price Magnet, full chain 2026-12-18): 3836.2\n",
+      "  - Call Walls / Resistance (+2.5%): 3726.6 (6,050), 3748.5 (3,016), 3671.8 (1,253)\n",
+      "  - Put Walls / Support (-2.5%): 3617.0 (6,950), 3573.2 (1,483), 3606.1 (1,117)\n"
     ]
   },
   "ES": {
-    "ts": "2026-12-17T02:14:22.921165+07:00",
+    "ts": "2026-12-17T03:00:46.820505+07:00",
     "expiry": "2026-12-18",
-    "atm_iv": 0.1915364050292969,
-    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-17): 19.15% | Wing Skew (Put-Call): +6.15%\n",
-    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-2438.37M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)\n",
-    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 7107.3\n",
+    "atm_iv": 0.18372398315429686,
+    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-17): 18.37% | Wing Skew (Put-Call): +6.40%\n",
+    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-2324.18M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)\n",
+    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 7098.5\n",
     "oi": [
       "  - Options Open Interest (expiry 2026-12-18 only): Call OI 1,672,589 | Put OI 2,325,096 | P/C OI Ratio: 1.39\n",
-      "  - Options Max Pain (Price Magnet, full chain 2026-12-18): 7310.1\n",
-      "  - Call Walls / Resistance (+2.5%): 7168.8 (22,678), 7067.8 (20,982), 7118.3 (12,917)\n",
-      "  - Put Walls / Support (-2.5%): 6865.9 (54,708), 6916.4 (40,402), 7017.3 (39,428)\n"
+      "  - Options Max Pain (Price Magnet, full chain 2026-12-18): 7307.9\n",
+      "  - Call Walls / Resistance (+2.5%): 7166.6 (22,678), 7065.7 (20,982), 7116.2 (12,917)\n",
+      "  - Put Walls / Support (-2.5%): 6863.8 (54,708), 6914.3 (40,402), 7015.2 (39,428)\n"
     ]
   },
   "NQ": {
-    "ts": "2026-12-17T02:14:22.921165+07:00",
+    "ts": "2026-12-17T03:00:46.820505+07:00",
     "expiry": "2026-12-18",
-    "atm_iv": 0.2685009674072265,
-    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-17): 26.85% | Wing Skew (Put-Call): +9.69%\n",
-    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-1438.65M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)\n",
-    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 26890.0\n",
+    "atm_iv": 0.25025163818359375,
+    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-17): 25.03% | Wing Skew (Put-Call): +11.47%\n",
+    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-2093.35M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)\n",
+    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 26663.2\n",
     "oi": [
-      "  - Options Open Interest (expiry 2026-12-18 only): Call OI 2,101,840 | Put OI 1,748,624 | P/C OI Ratio: 0.83\n",
-      "  - Options Max Pain (Price Magnet, full chain 2026-12-18): 26950.6\n",
-      "  - Call Walls / Resistance (+2.5%): 26950.6 (45,959), 27158.0 (25,396), 26743.3 (18,716)\n",
-      "  - Put Walls / Support (-2.5%): 26536.0 (57,905), 26121.4 (55,660), 26328.7 (39,235)\n"
+      "  - Options Open Interest (expiry 2026-12-18 only): Call OI 2,101,921 | Put OI 1,748,624 | P/C OI Ratio: 0.83\n",
+      "  - Options Max Pain (Price Magnet, full chain 2026-12-18): 26949.5\n",
+      "  - Call Walls / Resistance (+2.5%): 26949.5 (45,959), 27156.8 (25,396), 26742.2 (18,716)\n",
+      "  - Put Walls / Support (-2.5%): 26534.9 (57,905), 26120.3 (55,660), 26327.6 (39,235)\n"
     ]
   }
 }
