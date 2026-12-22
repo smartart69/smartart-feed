@@ -1,10 +1,10 @@
 ========================================================================
 SMARTART INSTITUTIONAL DATA FEED v8.3 (MACRO + NEWS + GEX + OI CHG + COT)
-Last Updated: 2026-12-22 13:57:07 UTC+7
+Last Updated: 2026-12-22 15:05:53 UTC+7
 ========================================================================
 
 === MACRO INTERMARKET CONTEXT (DXY / US10Y / VIX) ===
-  - DXY (US Dollar Index): 106.33 (+0.17 / +0.16%)
+  - DXY (US Dollar Index): 106.30 (+0.14 / +0.13%)
   - US10Y (10Y Treasury Yield): 5.01% (+3.1bp / +0.62%)
   - VIX (Volatility Index): 17.00 (-0.39 / -2.24%)
 
@@ -13,17 +13,17 @@ Last Updated: 2026-12-22 13:57:07 UTC+7
   - [TOMORROW 2026-12-23 20:30] Final GDP q/q | Forecast: 4.3% | Prev: 4.3%
 
 === GC (GOLD - COMEX) ===
-  - Last Futures Price: 3610.80 (-25.10 / -0.69%)
+  - Last Futures Price: 3610.60 (-25.30 / -0.70%)
   - Options Proxy (GLD @ 331.29 | Ratio 10.97x, synced @ 12-21 15:55 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
-  - ATM Implied Volatility (IV): Unavailable | Wing Skew: N/A | Using cached IV 17.93% for Expected Move only [CACHED @ 2026-12-22 03:35 UTC+7 | age 10.4h | expiry 2026-12-24]
+  - ATM Implied Volatility (IV): Unavailable | Wing Skew: N/A | Using cached IV 17.93% for Expected Move only [CACHED @ 2026-12-22 03:35 UTC+7 | age 11.5h | expiry 2026-12-24]
   - Est. Dealer GEX: Unavailable (no valid IV from provider)
-  - [CACHED @ 2026-12-22 03:35 UTC+7 | age 10.4h | expiry 2026-12-24] last valid options snapshot (live data unavailable):
+  - [CACHED @ 2026-12-22 03:35 UTC+7 | age 11.5h | expiry 2026-12-24] last valid options snapshot (live data unavailable):
     - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-110.88M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)
     - Est. Gamma Flip Level (Futures Eq.): 3687.7
   - Options Expected Move (1D, Est. from cached IV):
-    * 1SD (±40.78): 3570.02 — 3651.58
-    * 2SD (±81.55): 3529.25 — 3692.35
-    * 3SD (±122.33): 3488.47 — 3733.13
+    * 1SD (±40.77): 3569.83 — 3651.37
+    * 2SD (±81.55): 3529.05 — 3692.15
+    * 3SD (±122.32): 3488.28 — 3732.92
   - Options Open Interest (expiry 2026-12-24 only): Call OI 34,843 | Put OI 23,778 | P/C OI Ratio: 0.68
   - Daily OI Change (snapshot 2026-12-18 -> 2026-12-21): Call +13,183 | Put +5,334 | Top Call Add: 3840.1 (+2,992) | Top Put Add: 3423.2 (+1,217) | Note: provider OI unchanged since 2026-12-21
   - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 25,227 | Put Vol 8,469 | P/C Vol Ratio: 0.34
@@ -35,17 +35,17 @@ Last Updated: 2026-12-22 13:57:07 UTC+7
   - Managed Money Net Position: +106,910 | Spread: 0
 
 === ES (E-MINI S&P 500 - CME) ===
-  - Last Futures Price: 7407.00 (-7.75 / -0.10%)
+  - Last Futures Price: 7398.75 (-16.00 / -0.22%)
   - Options Proxy (SPY @ 731.48 | Ratio 10.14x, synced @ 12-21 15:55 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
-  - ATM Implied Volatility (IV): Unavailable | Wing Skew: N/A | Using cached IV 9.89% for Expected Move only [CACHED @ 2026-12-22 03:35 UTC+7 | age 10.4h | expiry 2026-12-24]
+  - ATM Implied Volatility (IV): Unavailable | Wing Skew: N/A | Using cached IV 9.89% for Expected Move only [CACHED @ 2026-12-22 03:35 UTC+7 | age 11.5h | expiry 2026-12-24]
   - Est. Dealer GEX: Unavailable (no valid IV from provider)
-  - [CACHED @ 2026-12-22 03:35 UTC+7 | age 10.4h | expiry 2026-12-24] last valid options snapshot (live data unavailable):
+  - [CACHED @ 2026-12-22 03:35 UTC+7 | age 11.5h | expiry 2026-12-24] last valid options snapshot (live data unavailable):
     - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+6967.92M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
     - Est. Gamma Flip Level (Futures Eq.): 7259.9
   - Options Expected Move (1D, Est. from cached IV):
-    * 1SD (±46.14): 7360.86 — 7453.14
-    * 2SD (±92.28): 7314.72 — 7499.28
-    * 3SD (±138.42): 7268.58 — 7545.42
+    * 1SD (±46.09): 7352.66 — 7444.84
+    * 2SD (±92.18): 7306.57 — 7490.93
+    * 3SD (±138.27): 7260.48 — 7537.02
   - Options Open Interest (expiry 2026-12-24 only): Call OI 283,714 | Put OI 262,337 | P/C OI Ratio: 0.92
   - Daily OI Change (snapshot 2026-12-18 -> 2026-12-21): Call +50,004 | Put +90,396 | Top Call Add: 7602.4 (+7,005) | Top Put Add: 7044.9 (+14,321) | Note: provider OI unchanged since 2026-12-21
   - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 268,623 | Put Vol 157,845 | P/C Vol Ratio: 0.59
@@ -57,14 +57,14 @@ Last Updated: 2026-12-22 13:57:07 UTC+7
   - Leveraged Funds Net Position: -176,284 | Spread: 196,144
 
 === NQ (NASDAQ MINI - CME) ===
-  - Last Futures Price: 28005.25 (-172.25 / -0.61%)
+  - Last Futures Price: 27944.25 (-233.25 / -0.83%)
   - Options Proxy (QQQ @ 677.99 | Ratio 41.57x, synced @ 12-21 15:55 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
   - ATM Implied Volatility (IV): Unavailable | Wing Skew: N/A | Est. fallback IV 20% used for Expected Move only
   - Est. Dealer GEX: Unavailable (no valid IV from provider)
   - Options Expected Move (1D, Est. from fallback IV - no live IV):
-    * 1SD (±352.83): 27652.42 — 28358.08
-    * 2SD (±705.67): 27299.58 — 28710.92
-    * 3SD (±1058.50): 26946.75 — 29063.75
+    * 1SD (±352.06): 27592.19 — 28296.31
+    * 2SD (±704.13): 27240.12 — 28648.38
+    * 3SD (±1056.19): 26888.06 — 29000.44
   - Options Open Interest (expiry 2026-12-24 only): Call OI 149,272 | Put OI 209,862 | P/C OI Ratio: 1.41
   - Daily OI Change (snapshot 2026-12-18 -> 2026-12-21): Call +5,854 | Put +25,004 | Top Call Add: 28059.8 (+5,556) | Top Put Add: 27602.5 (+4,343) | Note: provider OI unchanged since 2026-12-21
   - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 114,627 | Put Vol 125,425 | P/C Vol Ratio: 1.09
@@ -76,17 +76,17 @@ Last Updated: 2026-12-22 13:57:07 UTC+7
   - Leveraged Funds Net Position: +6,566 | Spread: 14,732
 
 === YM (DJIA MINI - CBOT) ===
-  - Last Futures Price: 50299.00 (+92.00 / +0.18%)
+  - Last Futures Price: 50289.00 (+82.00 / +0.16%)
   - Options Proxy (DIA @ 497.38 | Ratio 100.97x, synced @ 12-21 15:55 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
-  - ATM Implied Volatility (IV): Unavailable | Wing Skew: N/A | Using cached IV 11.34% for Expected Move only [CACHED @ 2026-12-22 03:35 UTC+7 | age 10.4h | expiry 2026-12-24]
+  - ATM Implied Volatility (IV): Unavailable | Wing Skew: N/A | Using cached IV 11.34% for Expected Move only [CACHED @ 2026-12-22 03:35 UTC+7 | age 11.5h | expiry 2026-12-24]
   - Est. Dealer GEX: Unavailable (no valid IV from provider)
-  - [CACHED @ 2026-12-22 03:35 UTC+7 | age 10.4h | expiry 2026-12-24] last valid options snapshot (live data unavailable):
+  - [CACHED @ 2026-12-22 03:35 UTC+7 | age 11.5h | expiry 2026-12-24] last valid options snapshot (live data unavailable):
     - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+202.21M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
     - Est. Gamma Flip Level (Futures Eq.): 49668.9
   - Options Expected Move (1D, Est. from cached IV):
-    * 1SD (±359.16): 49939.84 — 50658.16
-    * 2SD (±718.32): 49580.68 — 51017.32
-    * 3SD (±1077.47): 49221.53 — 51376.47
+    * 1SD (±359.09): 49929.91 — 50648.09
+    * 2SD (±718.17): 49570.83 — 51007.17
+    * 3SD (±1077.26): 49211.74 — 51366.26
   - Options Open Interest (expiry 2026-12-24 only): Call OI 28,979 | Put OI 21,052 | P/C OI Ratio: 0.73
   - Daily OI Change (snapshot 2026-12-18 -> 2026-12-21): Call +15,666 | Put +4,706 | Top Call Add: 50182.7 (+3,638) | Top Put Add: 49576.9 (+579) | Note: provider OI unchanged since 2026-12-21
   - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 6,680 | Put Vol 7,258 | P/C Vol Ratio: 1.09
