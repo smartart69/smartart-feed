@@ -1,93 +1,92 @@
 ========================================================================
 SMARTART INSTITUTIONAL DATA FEED v8.3 (MACRO + NEWS + GEX + OI CHG + COT)
-Last Updated: 2026-12-23 23:43:55 UTC+7
+Last Updated: 2026-12-24 00:42:08 UTC+7
 ========================================================================
 
 === MACRO INTERMARKET CONTEXT (DXY / US10Y / VIX) ===
-  - DXY (US Dollar Index): 106.37 (+0.21 / +0.19%)
-  - US10Y (10Y Treasury Yield): 5.04% (+2.6bp / +0.52%)
-  - VIX (Volatility Index): 16.45 (-0.55 / -3.24%)
+  - DXY (US Dollar Index): 106.36 (+0.20 / +0.19%)
+  - US10Y (10Y Treasury Yield): 5.02% (+1.4bp / +0.28%)
+  - VIX (Volatility Index): 16.25 (-0.75 / -4.41%)
 
 === USD HIGH-IMPACT NEWS (TODAY & TOMORROW, UTC+7) ===
-  - [TODAY 2026-12-23 20:30] Core PCE Price Index m/m | Forecast: 0.2% | Prev: 0.3%
-  - [TODAY 2026-12-23 20:30] Final GDP q/q | Forecast: 4.3% | Prev: 4.3%
+  - No USD High-Impact News scheduled for today or tomorrow.
 
 === GC (GOLD - COMEX) ===
-  - Last Futures Price: 3602.30 (-5.00 / -0.14%)
-  - Options Proxy (GLD @ 328.41 | Ratio 10.97x, synced @ 12-23 11:40 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
-  - ATM Implied Volatility (IV, expiry 2026-12-24): 16.75% | Wing Skew (Put-Call): +0.98%
-  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-162.10M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)
-  - Est. Gamma Flip Level (Futures Eq.): 3631.5
+  - Last Futures Price: 3616.10 (+8.80 / +0.24%)
+  - Options Proxy (GLD @ 330.08 | Ratio 10.96x, synced @ 12-23 12:40 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
+  - ATM Implied Volatility (IV, expiry 2026-12-24): 16.26% | Wing Skew (Put-Call): +0.39%
+  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-83.08M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)
+  - Est. Gamma Flip Level (Futures Eq.): 3628.2
   - Options Expected Move (1D from IV):
-    * 1SD (±38.01): 3564.29 — 3640.31
-    * 2SD (±76.01): 3526.29 — 3678.31
-    * 3SD (±114.02): 3488.28 — 3716.32
+    * 1SD (±37.04): 3579.06 — 3653.14
+    * 2SD (±74.08): 3542.02 — 3690.18
+    * 3SD (±111.12): 3504.98 — 3727.22
   - Options Open Interest (expiry 2026-12-24 only): Call OI 56,268 | Put OI 26,119 | P/C OI Ratio: 0.46
-  - Daily OI Change (snapshot 2026-12-22 -> 2026-12-23): Call +18,965 | Put +890 | Top Call Add: 3729.4 (+13,246) | Top Put Add: 3521.0 (+735)
-  - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 26,563 | Put Vol 3,861 | P/C Vol Ratio: 0.15
-  - Options Max Pain (Price Magnet, full chain 2026-12-24): 3663.6
-  - Call Walls / Resistance (+2.5%): 3652.6 (1,048), 3641.7 (602), 3685.6 (512)
-  - Put Walls / Support (-2.5%): 3564.9 (1,524), 3575.9 (1,095), 3553.9 (837)
+  - Daily OI Change (snapshot 2026-12-22 -> 2026-12-23): Call +18,965 | Put +890 | Top Call Add: 3724.8 (+13,246) | Top Put Add: 3516.6 (+735)
+  - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 32,908 | Put Vol 4,547 | P/C Vol Ratio: 0.14
+  - Options Max Pain (Price Magnet, full chain 2026-12-24): 3659.0
+  - Call Walls / Resistance (+2.5%): 3648.1 (1,048), 3702.9 (872), 3691.9 (664)
+  - Put Walls / Support (-2.5%): 3615.2 (2,091), 3560.4 (1,524), 3571.4 (1,095)
   - COT Report Date: 2026-12-16 | Total Futures OI: 365,321 | Data Age: 7d (positions as of Tuesday, released Friday)
   - Managed Money Long: 131,231 (-771) | Short: 24,321 (-52)
   - Managed Money Net Position: +106,910 | Spread: 0
 
 === ES (E-MINI S&P 500 - CME) ===
-  - Last Futures Price: 7396.50 (+13.00 / +0.18%)
-  - Options Proxy (SPY @ 729.96 | Ratio 10.13x, synced @ 12-23 11:40 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
-  - ATM Implied Volatility (IV, expiry 2026-12-24): 8.26% | Wing Skew (Put-Call): +3.03%
-  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+6614.97M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
-  - Est. Gamma Flip Level (Futures Eq.): 7362.6
+  - Last Futures Price: 7403.50 (+20.00 / +0.27%)
+  - Options Proxy (SPY @ 731.19 | Ratio 10.13x, synced @ 12-23 12:40 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
+  - ATM Implied Volatility (IV, expiry 2026-12-24): 7.89% | Wing Skew (Put-Call): +2.73%
+  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+7225.41M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
+  - Est. Gamma Flip Level (Futures Eq.): 7357.0
   - Options Expected Move (1D from IV):
-    * 1SD (±38.48): 7358.02 — 7434.98
-    * 2SD (±76.96): 7319.54 — 7473.46
-    * 3SD (±115.44): 7281.06 — 7511.94
+    * 1SD (±36.81): 7366.69 — 7440.31
+    * 2SD (±73.62): 7329.88 — 7477.12
+    * 3SD (±110.43): 7293.07 — 7513.93
   - Options Open Interest (expiry 2026-12-24 only): Call OI 374,428 | Put OI 338,120 | P/C OI Ratio: 0.90
-  - Daily OI Change (snapshot 2026-12-22 -> 2026-12-23): Call +57,472 | Put +42,967 | Top Call Add: 7599.1 (+5,030) | Top Put Add: 7345.8 (+5,851)
-  - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 380,266 | Put Vol 255,765 | P/C Vol Ratio: 0.67
-  - Options Max Pain (Price Magnet, full chain 2026-12-24): 7315.4
-  - Call Walls / Resistance (+2.5%): 7437.0 (12,850), 7447.2 (12,667), 7497.8 (12,410)
-  - Put Walls / Support (-2.5%): 7244.5 (12,605), 7345.8 (11,199), 7295.2 (7,430)
+  - Daily OI Change (snapshot 2026-12-22 -> 2026-12-23): Call +57,472 | Put +42,967 | Top Call Add: 7594.0 (+5,030) | Top Put Add: 7340.8 (+5,851)
+  - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 470,753 | Put Vol 316,651 | P/C Vol Ratio: 0.67
+  - Options Max Pain (Price Magnet, full chain 2026-12-24): 7310.4
+  - Call Walls / Resistance (+2.5%): 7432.0 (12,850), 7442.1 (12,667), 7492.7 (12,410)
+  - Put Walls / Support (-2.5%): 7239.6 (12,605), 7340.8 (11,199), 7290.2 (7,430)
   - COT Report Date: 2026-12-16 | Total Futures OI: 2,648,405 | Data Age: 7d (positions as of Tuesday, released Friday)
   - Leveraged Funds Long: 285,988 (+1,851) | Short: 462,272 (+19,758)
   - Leveraged Funds Net Position: -176,284 | Spread: 196,144
 
 === NQ (NASDAQ MINI - CME) ===
-  - Last Futures Price: 27947.25 (+132.75 / +0.48%)
-  - Options Proxy (QQQ @ 672.47 | Ratio 41.56x, synced @ 12-23 11:40 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
-  - ATM Implied Volatility (IV, expiry 2026-12-24): 12.20% | Wing Skew (Put-Call): +3.61%
-  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+2063.97M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
-  - Est. Gamma Flip Level (Futures Eq.): 27747.1
+  - Last Futures Price: 27955.75 (+141.25 / +0.51%)
+  - Options Proxy (QQQ @ 673.31 | Ratio 41.52x, synced @ 12-23 12:40 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
+  - ATM Implied Volatility (IV, expiry 2026-12-24): 11.38% | Wing Skew (Put-Call): +2.73%
+  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+2741.83M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
+  - Est. Gamma Flip Level (Futures Eq.): 27719.7
   - Options Expected Move (1D from IV):
-    * 1SD (±214.81): 27732.44 — 28162.06
-    * 2SD (±429.63): 27517.62 — 28376.88
-    * 3SD (±644.44): 27302.81 — 28591.69
+    * 1SD (±200.48): 27755.27 — 28156.23
+    * 2SD (±400.95): 27554.80 — 28356.70
+    * 3SD (±601.43): 27354.32 — 28557.18
   - Options Open Interest (expiry 2026-12-24 only): Call OI 204,518 | Put OI 267,257 | P/C OI Ratio: 1.31
-  - Daily OI Change (snapshot 2026-12-22 -> 2026-12-23): Call +25,897 | Put +30,306 | Top Call Add: 28675.1 (+5,069) | Top Put Add: 27428.3 (+6,379)
-  - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 170,379 | Put Vol 127,124 | P/C Vol Ratio: 0.75
-  - Options Max Pain (Price Magnet, full chain 2026-12-24): 27636.1
-  - Call Walls / Resistance (+2.5%): 28467.3 (15,053), 28259.5 (10,184), 28051.7 (10,047)
-  - Put Walls / Support (-2.5%): 27428.3 (12,532), 27843.9 (7,694), 27636.1 (5,104)
+  - Daily OI Change (snapshot 2026-12-22 -> 2026-12-23): Call +25,897 | Put +30,306 | Top Call Add: 28648.7 (+5,069) | Top Put Add: 27403.1 (+6,379)
+  - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 213,216 | Put Vol 157,448 | P/C Vol Ratio: 0.74
+  - Options Max Pain (Price Magnet, full chain 2026-12-24): 27610.7
+  - Call Walls / Resistance (+2.5%): 28441.1 (15,053), 28648.7 (12,416), 28233.5 (10,184)
+  - Put Walls / Support (-2.5%): 27403.1 (12,532), 27818.3 (7,694), 27610.7 (5,104)
   - COT Report Date: 2026-12-16 | Total Futures OI: 327,560 | Data Age: 7d (positions as of Tuesday, released Friday)
   - Leveraged Funds Long: 57,598 (+6,217) | Short: 51,032 (-3,522)
   - Leveraged Funds Net Position: +6,566 | Spread: 14,732
 
 === YM (DJIA MINI - CBOT) ===
-  - Last Futures Price: 50246.00 (+72.00 / +0.14%)
-  - Options Proxy (DIA @ 497.90 | Ratio 100.92x, synced @ 12-23 11:40 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
-  - ATM Implied Volatility (IV, expiry 2026-12-24): 8.43% | Wing Skew (Put-Call): +2.34%
-  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+400.66M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
-  - Est. Gamma Flip Level (Futures Eq.): 49743.6
+  - Last Futures Price: 50274.00 (+100.00 / +0.20%)
+  - Options Proxy (DIA @ 498.48 | Ratio 100.85x, synced @ 12-23 12:40 NY) | Primary Expiry (max OI <= 8d): 2026-12-24
+  - ATM Implied Volatility (IV, expiry 2026-12-24): 8.16% | Wing Skew (Put-Call): +1.37%
+  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+426.02M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
+  - Est. Gamma Flip Level (Futures Eq.): 49721.3
   - Options Expected Move (1D from IV):
-    * 1SD (±266.82): 49979.18 — 50512.82
-    * 2SD (±533.64): 49712.36 — 50779.64
-    * 3SD (±800.47): 49445.53 — 51046.47
+    * 1SD (±258.27): 50015.73 — 50532.27
+    * 2SD (±516.55): 49757.45 — 50790.55
+    * 3SD (±774.82): 49499.18 — 51048.82
   - Options Open Interest (expiry 2026-12-24 only): Call OI 30,283 | Put OI 22,681 | P/C OI Ratio: 0.75
-  - Daily OI Change (snapshot 2026-12-22 -> 2026-12-23): Call +756 | Put +1,460 | Top Call Add: 51467.1 (+385) | Top Put Add: 48742.4 (+930)
-  - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 4,036 | Put Vol 3,786 | P/C Vol Ratio: 0.94
-  - Options Max Pain (Price Magnet, full chain 2026-12-24): 49448.8
-  - Call Walls / Resistance (+2.5%): 50357.0 (3,654), 50457.9 (2,343), 51063.4 (1,297)
-  - Put Walls / Support (-2.5%): 49448.8 (2,692), 49045.1 (1,346), 49549.7 (687)
+  - Daily OI Change (snapshot 2026-12-22 -> 2026-12-23): Call +756 | Put +1,460 | Top Call Add: 51435.8 (+385) | Top Put Add: 48712.8 (+930)
+  - Options Volume (expiry 2026-12-24 only, latest session): Call Vol 4,529 | Put Vol 3,708 | P/C Vol Ratio: 0.82
+  - Options Max Pain (Price Magnet, full chain 2026-12-24): 49418.8
+  - Call Walls / Resistance (+2.5%): 50326.4 (3,654), 50427.3 (2,343), 51032.4 (1,297)
+  - Put Walls / Support (-2.5%): 49418.8 (2,692), 49519.6 (687), 49923.0 (668)
   - COT Report Date: 2026-12-16 | Total Futures OI: 99,666 | Data Age: 7d (positions as of Tuesday, released Friday)
   - Leveraged Funds Long: 16,111 (+1,389) | Short: 10,286 (+419)
   - Leveraged Funds Net Position: +5,825 | Spread: 3,879
