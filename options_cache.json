@@ -14,26 +14,26 @@
     ]
   },
   "GC": {
-    "ts": "2026-12-24T03:35:25.373673+07:00",
-    "expiry": "2026-12-24",
-    "atm_iv": 0.16510844665527344,
-    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-24): 16.51% | Wing Skew (Put-Call): -0.59%\n",
-    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+3.38M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)\n",
-    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 3629.7\n",
+    "ts": "2026-12-24T20:55:50.456802+07:00",
+    "expiry": "2026-12-31",
+    "atm_iv": 0.17261569580078123,
+    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-28): 17.26% | Wing Skew (Put-Call): -4.66%\n",
+    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-73.38M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)\n",
+    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 3661.2\n",
     "oi": [
-      "  - Options Open Interest (expiry 2026-12-24 only): Call OI 56,268 | Put OI 26,119 | P/C OI Ratio: 0.46\n",
-      "  - Options Max Pain (Price Magnet, full chain 2026-12-24): 3658.3\n",
-      "  - Call Walls / Resistance (+2.5%): 3647.4 (1,048), 3702.2 (872), 3691.2 (664)\n",
-      "  - Put Walls / Support (-2.5%): 3614.5 (2,091), 3559.8 (1,524), 3570.7 (1,095)\n"
+      "  - Options Open Interest (expiry 2026-12-31 only): Call OI 221,051 | Put OI 50,806 | P/C OI Ratio: 0.23\n",
+      "  - Options Max Pain (Price Magnet, full chain 2026-12-31): 3775.1\n",
+      "  - Call Walls / Resistance (+2.5%): 3676.3 (1,775), 3709.2 (907), 3720.2 (183)\n",
+      "  - Put Walls / Support (-2.5%): 3621.5 (1,794), 3566.6 (742), 3632.4 (594)\n"
     ]
   },
   "ES": {
-    "ts": "2026-12-24T19:49:24.239428+07:00",
+    "ts": "2026-12-24T20:55:50.456802+07:00",
     "expiry": "2026-12-31",
-    "atm_iv": 0.11426666992187501,
-    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-28): 11.43% | Wing Skew (Put-Call): N/A\n",
-    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+9582.12M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)\n",
-    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 7281.9\n",
+    "atm_iv": 0.08908991973876954,
+    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-28): 8.91% | Wing Skew (Put-Call): -4.14%\n",
+    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+8188.55M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)\n",
+    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 7310.4\n",
     "oi": [
       "  - Options Open Interest (expiry 2026-12-31 only): Call OI 941,814 | Put OI 1,023,090 | P/C OI Ratio: 1.09\n",
       "  - Options Max Pain (Price Magnet, full chain 2026-12-31): 7346.4\n",
@@ -42,12 +42,12 @@
     ]
   },
   "NQ": {
-    "ts": "2026-12-24T19:49:24.239428+07:00",
+    "ts": "2026-12-24T20:55:50.456802+07:00",
     "expiry": "2026-12-31",
-    "atm_iv": 0.1207668490600586,
-    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-28): 12.08% | Wing Skew (Put-Call): +10.64%\n",
-    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+2549.95M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)\n",
-    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 27669.3\n",
+    "atm_iv": 0.11747098358154298,
+    "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-28): 11.75% | Wing Skew (Put-Call): +10.06%\n",
+    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+2926.89M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)\n",
+    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 27707.4\n",
     "oi": [
       "  - Options Open Interest (expiry 2026-12-31 only): Call OI 500,383 | Put OI 609,349 | P/C OI Ratio: 1.22\n",
       "  - Options Max Pain (Price Magnet, full chain 2026-12-31): 27635.3\n",
