@@ -1,6 +1,6 @@
 ========================================================================
 SMARTART INSTITUTIONAL DATA FEED v8.3 (MACRO + NEWS + GEX + OI CHG + COT)
-Last Updated: 2026-12-25 19:44:52 UTC+7
+Last Updated: 2026-12-25 20:49:42 UTC+7
 ========================================================================
 
 === MACRO INTERMARKET CONTEXT (DXY / US10Y / VIX) ===
@@ -15,7 +15,7 @@ Last Updated: 2026-12-25 19:44:52 UTC+7
   - Last Futures Price: 3646.70 (+28.10 / +0.78%)
   - Options Proxy (GLD @ 332.44 | Ratio 10.96x, synced @ 12-24 12:45 NY) | Primary Expiry (max OI <= 8d): 2026-12-31
   - ATM Implied Volatility (IV, expiry 2026-12-28): 13.45% | Wing Skew (Put-Call): -0.54%
-  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-453.42M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)
+  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $-454.09M per 1% | Regime: NEGATIVE (-GEX | High Volatility / Trend)
   - Est. Gamma Flip Level (Futures Eq.): Outside ±8% range
   - Options Expected Move (1D from IV):
     * 1SD (±30.90): 3615.80 — 3677.60
@@ -35,8 +35,8 @@ Last Updated: 2026-12-25 19:44:52 UTC+7
   - Last Futures Price: 7494.25 (+52.75 / +0.71%)
   - Options Proxy (SPY @ 740.23 | Ratio 10.13x, synced @ 12-24 12:45 NY) | Primary Expiry (max OI <= 8d): 2026-12-31
   - ATM Implied Volatility (IV, expiry 2026-12-28): 6.68% | Wing Skew (Put-Call): +1.56%
-  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+8340.62M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
-  - Est. Gamma Flip Level (Futures Eq.): 7349.5
+  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+8347.58M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
+  - Est. Gamma Flip Level (Futures Eq.): 7349.6
   - Options Expected Move (1D from IV):
     * 1SD (±31.51): 7462.74 — 7525.76
     * 2SD (±63.03): 7431.22 — 7557.28
@@ -55,8 +55,8 @@ Last Updated: 2026-12-25 19:44:52 UTC+7
   - Last Futures Price: 28272.50 (+130.00 / +0.46%)
   - Options Proxy (QQQ @ 680.84 | Ratio 41.54x, synced @ 12-24 12:55 NY) | Primary Expiry (max OI <= 8d): 2026-12-31
   - ATM Implied Volatility (IV, expiry 2026-12-28): 8.31% | Wing Skew (Put-Call): +1.51%
-  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+2687.41M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
-  - Est. Gamma Flip Level (Futures Eq.): 27562.1
+  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+2689.97M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
+  - Est. Gamma Flip Level (Futures Eq.): 27562.2
   - Options Expected Move (1D from IV):
     * 1SD (±148.07): 28124.43 — 28420.57
     * 2SD (±296.14): 27976.36 — 28568.64
@@ -75,8 +75,8 @@ Last Updated: 2026-12-25 19:44:52 UTC+7
   - Last Futures Price: 50880.00 (+396.00 / +0.78%)
   - Options Proxy (DIA @ 504.53 | Ratio 100.86x, synced @ 12-24 12:45 NY) | Primary Expiry (max OI <= 8d): 2026-12-31
   - ATM Implied Volatility (IV, expiry 2026-12-31): 9.30% | Wing Skew (Put-Call): +2.91%
-  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+42.48M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
-  - Est. Gamma Flip Level (Futures Eq.): 50557.6
+  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+42.59M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)
+  - Est. Gamma Flip Level (Futures Eq.): 50557.0
   - Options Expected Move (1D from IV):
     * 1SD (±298.07): 50581.93 — 51178.07
     * 2SD (±596.13): 50283.87 — 51476.13
