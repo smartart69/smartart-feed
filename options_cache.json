@@ -1,11 +1,11 @@
 {
   "YM": {
-    "ts": "2026-12-30T17:17:59.244627+07:00",
+    "ts": "2026-12-30T18:13:48.486519+07:00",
     "expiry": "2026-12-31",
     "atm_iv": 0.241218525390625,
     "iv": "  - ATM Implied Volatility (IV, expiry 2026-12-31): 24.12% | Wing Skew (Put-Call): N/A\n",
-    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+121.42M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)\n",
-    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 50192.5\n",
+    "gex": "  - Est. Dealer GEX (BS model, ETF proxy, 6 expiries aggregated; assumes dealers long calls / short puts): $+122.51M per 1% | Regime: POSITIVE (+GEX | Mean Reversion / Pinning)\n",
+    "flip": "  - Est. Gamma Flip Level (Futures Eq.): 50195.4\n",
     "oi": [
       "  - Options Open Interest (expiry 2026-12-31 only): Call OI 28,602 | Put OI 48,261 | P/C OI Ratio: 1.69\n",
       "  - Options Max Pain (Price Magnet, full chain 2026-12-31): 50026.3\n",
