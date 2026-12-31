@@ -1,12 +1,12 @@
 ========================================================================
 SMARTART INSTITUTIONAL DATA FEED v8.3 (MACRO + NEWS + GEX + OI CHG + COT)
-Last Updated: 2026-12-31 21:50:30 UTC+7
+Last Updated: 2026-12-31 22:43:06 UTC+7
 ========================================================================
 
 === MACRO INTERMARKET CONTEXT (DXY / US10Y / VIX) ===
   - DXY (US Dollar Index): 107.19 (+0.19 / +0.18%)
-  - US10Y (10Y Treasury Yield): 5.18% (+11.9bp / +2.35%)
-  - VIX (Volatility Index): 17.90 (+1.08 / +6.42%)
+  - US10Y (10Y Treasury Yield): 5.18% (+12.3bp / +2.43%)
+  - VIX (Volatility Index): 17.78 (+0.96 / +5.71%)
 
 === USD HIGH-IMPACT NEWS (TODAY & TOMORROW, UTC+7) ===
   - [TODAY 2026-12-31 02:00] FOMC Meeting Minutes | Forecast: - | Prev: -
