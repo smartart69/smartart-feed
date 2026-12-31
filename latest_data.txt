@@ -1,37 +1,37 @@
 ========================================================================
 SMARTART INSTITUTIONAL DATA FEED v8.3 (MACRO + NEWS + GEX + OI CHG + COT)
-Last Updated: 2026-12-31 03:38:58 UTC+7
+Last Updated: 2026-12-31 14:00:27 UTC+7
 ========================================================================
 
 === MACRO INTERMARKET CONTEXT (DXY / US10Y / VIX) ===
-  - DXY (US Dollar Index): 106.96 (+0.15 / +0.14%)
+  - DXY (US Dollar Index): 107.04 (+0.04 / +0.04%)
   - US10Y (10Y Treasury Yield): 5.06% (-0.8bp / -0.16%)
-  - VIX (Volatility Index): 17.08 (+1.53 / +9.84%)
+  - VIX (Volatility Index): 16.82 (+1.27 / +8.17%)
 
 === USD HIGH-IMPACT NEWS (TODAY & TOMORROW, UTC+7) ===
   - [TODAY 2026-12-31 02:00] FOMC Meeting Minutes | Forecast: - | Prev: -
 
 === GC (GOLD - COMEX) ===
   - Futures Price: Data unavailable
-  - COT Report Date: 2026-12-28 | Total Futures OI: 370,175 | Data Age: 2d (positions as of Tuesday, released Friday)
+  - COT Report Date: 2026-12-28 | Total Futures OI: 370,175 | Data Age: 3d (positions as of Tuesday, released Friday)
   - Managed Money Long: 127,759 (-1,535) | Short: 23,286 (-357)
   - Managed Money Net Position: +104,473 | Spread: 0
 
 === ES (E-MINI S&P 500 - CME) ===
   - Futures Price: Data unavailable
-  - COT Report Date: 2026-12-28 | Total Futures OI: 1,874,501 | Data Age: 2d (positions as of Tuesday, released Friday)
+  - COT Report Date: 2026-12-28 | Total Futures OI: 1,874,501 | Data Age: 3d (positions as of Tuesday, released Friday)
   - Leveraged Funds Long: 122,685 (-13,774) | Short: 558,609 (+45,967)
   - Leveraged Funds Net Position: -435,924 | Spread: 31,995
 
 === NQ (NASDAQ MINI - CME) ===
   - Futures Price: Data unavailable
-  - COT Report Date: 2026-12-28 | Total Futures OI: 260,119 | Data Age: 2d (positions as of Tuesday, released Friday)
+  - COT Report Date: 2026-12-28 | Total Futures OI: 260,119 | Data Age: 3d (positions as of Tuesday, released Friday)
   - Leveraged Funds Long: 48,710 (+356) | Short: 58,201 (-110)
   - Leveraged Funds Net Position: -9,491 | Spread: 12,148
 
 === YM (DJIA MINI - CBOT) ===
   - Futures Price: Data unavailable
-  - COT Report Date: 2026-12-28 | Total Futures OI: 72,890 | Data Age: 2d (positions as of Tuesday, released Friday)
+  - COT Report Date: 2026-12-28 | Total Futures OI: 72,890 | Data Age: 3d (positions as of Tuesday, released Friday)
   - Leveraged Funds Long: 13,401 (+83) | Short: 7,118 (+1,472)
   - Leveraged Funds Net Position: +6,283 | Spread: 327
 
